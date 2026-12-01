@@ -20,6 +20,10 @@ cargo test
 
 Then run the app with `npm run dev` and check the screens you touched in both light and dark mode.
 
+If your change is visible to users, add a line under `[Unreleased]` in [CHANGELOG.md](CHANGELOG.md).
+
+By taking part in this project you agree to follow its [Code of Conduct](CODE_OF_CONDUCT.md).
+
 ## Adding app → category rules
 
 Edit `RULES` in `src-tauri/src/categories.rs` and add a case to the `guesses` test.

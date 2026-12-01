@@ -1,0 +1,53 @@
+name: Bug report
+description: Something in Stint doesn't work as expected.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a bug!
+        **Security problems:** please don't file them here. Use [private vulnerability reporting](https://github.com/Abdulllah-Rizwan/Stint/security/advisories/new) instead.
+        **Privacy:** don't paste window titles, app lists, or exports that you wouldn't want to be public.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open Stint
+        2. …
+  - type: input
+    id: version
+    attributes:
+      label: Stint version
+      description: The version in the installer's file name, or the release you downloaded.
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - macOS
+        - Windows
+        - Linux (X11)
+        - Linux (Wayland)
+    validations:
+      required: true
+  - type: input
+    id: os-version
+    attributes:
+      label: OS version
+      placeholder: "e.g. macOS 15.2, Windows 11 24H2, Ubuntu 24.04"
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or screenshots
+      description: Anything else that helps. Please redact personal information.

@@ -5,7 +5,8 @@ description = "A lightweight, private, local-first productivity tracker"
 authors = ["Stint contributors"]
 license = "MIT"
 edition = "2021"
-rust-version = "1.77"
+rust-version = "1.90"
+repository = "https://github.com/Abdulllah-Rizwan/Stint"
 
 [lib]
 name = "stint_lib"
