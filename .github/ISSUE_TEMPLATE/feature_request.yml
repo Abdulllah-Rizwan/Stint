@@ -1,0 +1,24 @@
+name: Feature request
+description: Suggest an idea or improvement for Stint.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Stint is deliberately small and private. Features that send data off the device, add telemetry, or collect new kinds of data (URLs, keystrokes, screenshots) won't be accepted. See [CONTRIBUTING.md](https://github.com/Abdulllah-Rizwan/Stint/blob/main/CONTRIBUTING.md).
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this solve?
+      description: Describe what you're trying to do and why it's hard today.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: How do you imagine it working?
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered

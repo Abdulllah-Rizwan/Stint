@@ -1,5 +1,9 @@
 # Stint
 
+[![CI](https://github.com/Abdulllah-Rizwan/Stint/actions/workflows/ci.yml/badge.svg)](https://github.com/Abdulllah-Rizwan/Stint/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/Abdulllah-Rizwan/Stint)](https://github.com/Abdulllah-Rizwan/Stint/releases/latest)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 **A lightweight, private time and focus tracker for macOS and Windows (Linux too).**
 
 Stint runs quietly in your menu bar or system tray and answers:
@@ -26,13 +30,24 @@ Everything stays on your computer. Stint has no account, no cloud, no telemetry,
 
 ## Install
 
-Download the latest installer from the **Releases** page:
+Download the latest installer from the [**Releases** page](https://github.com/Abdulllah-Rizwan/Stint/releases/latest):
 
-- **macOS:** `Stint_x.y.z_universal.dmg` (Apple Silicon and Intel)
-- **Windows:** `Stint_x.y.z_x64-setup.exe` (or the `.msi`)
+- **macOS 11+:** `Stint_x.y.z_universal.dmg` (Apple Silicon and Intel)
+- **Windows 10/11:** `Stint_x.y.z_x64-setup.exe` (or the `.msi`)
 - **Linux:** `.AppImage` or `.deb`
 
-> Unsigned builds: until releases are code-signed, macOS will say the app "can't be opened". Right-click → **Open** the first time. On Windows, SmartScreen may require **More info → Run anyway**.
+> **Builds are not yet code-signed**, so your OS will warn you the first time:
+> - **macOS:** open the app once, dismiss the warning, then go to **System Settings → Privacy & Security** and click **Open Anyway**.
+> - **Windows:** SmartScreen shows "Windows protected your PC". Click **More info → Run anyway**.
+
+### Verify your download
+
+Every release includes `SHA256SUMS.txt` and a [build-provenance attestation](https://docs.github.com/actions/security-for-github-actions/using-artifact-attestations) proving the file was built by this repository's release workflow:
+
+```bash
+sha256sum -c SHA256SUMS.txt --ignore-missing          # macOS: shasum -a 256 -c …
+gh attestation verify Stint_0.1.0_x64-setup.exe --repo Abdulllah-Rizwan/Stint
+```
 
 Closing the window keeps Stint tracking in the tray / menu bar. Use **Quit Stint** from the tray menu to stop it.
 
@@ -54,7 +69,7 @@ Productivity per category is fixed: Coding, Design, Writing, Research, and Meeti
 
 ## Build from source
 
-Prerequisites: [Rust](https://rustup.rs) (stable), Node.js 18+, and the [Tauri prerequisites](https://tauri.app/start/prerequisites/) for your OS (Xcode Command Line Tools on macOS, WebView2 + MSVC Build Tools on Windows).
+Prerequisites: [Rust](https://rustup.rs) 1.90 or newer, Node.js 18+, and the [Tauri prerequisites](https://tauri.app/start/prerequisites/) for your OS (Xcode Command Line Tools on macOS, WebView2 + MSVC Build Tools on Windows).
 
 ```bash
 npm install
@@ -67,7 +82,11 @@ To change the app icon, replace `src-tauri/icons/app-icon.png` (1024×1024) and 
 
 ### Releasing
 
-Push a tag such as `v0.1.0`. GitHub Actions (`.github/workflows/release.yml`) builds macOS (universal), Windows, and Linux installers and attaches them to a **draft** release. See the comments in that file for code-signing secrets.
+1. Set the new version in `package.json`, `src-tauri/Cargo.toml`, and `src-tauri/tauri.conf.json` (then run `cargo check` to refresh `Cargo.lock`).
+2. Move the `[Unreleased]` notes in `CHANGELOG.md` under a new version heading.
+3. Commit, then tag and push: `git tag v0.2.0 && git push origin v0.2.0`.
+
+The [release workflow](.github/workflows/release.yml) runs the full CI suite, checks that the tag matches every version field, and builds macOS (universal), Windows, and Linux installers. It then attaches them to a **draft** release together with `SHA256SUMS.txt` and provenance attestations. Review the draft and publish it. See the comments in the workflow for the code-signing secrets.
 
 ## Project layout
 
@@ -95,6 +114,10 @@ Your data lives in a single SQLite file:
 ## Security & privacy
 
 See [SECURITY.md](SECURITY.md) for the threat model, the hardening measures, and how to report a vulnerability.
+
+## Contributing
+
+Issues and pull requests are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md) first. Changes are tracked in [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 

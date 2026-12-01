@@ -61,8 +61,13 @@ Idle time is measured only as "seconds since last input", a single number the OS
 - `Cargo.lock` and `package-lock.json` are committed. CI builds with `--locked`.
 - GitHub Actions are pinned to full commit SHAs, use least-privilege `permissions`, and check out without persisting credentials.
 - `cargo audit` (RustSec) and `npm audit` run in CI. Dependabot keeps dependencies and actions current.
-- Release builds are created as **drafts** for human review. Code-signing hooks for macOS (Developer ID + notarization) are in `release.yml`. Signing releases before wide distribution is strongly recommended.
+- Release builds are created as **drafts** for human review, only after CI passes and the tag matches the app version. Code-signing hooks for macOS (Developer ID + notarization) are in `release.yml`. Signing releases before wide distribution is strongly recommended.
 
 ## Verifying a build
 
-Release binaries are built by GitHub Actions from the tagged commit. To verify independently, check out the tag and run `npm ci && npm run build`.
+Release binaries are built by GitHub Actions from the tagged commit, from a clean build directory (no build cache), after the full CI suite passes. Each release includes:
+
+- `SHA256SUMS.txt`, the SHA-256 of every installer: `sha256sum -c SHA256SUMS.txt --ignore-missing`
+- A signed [build-provenance attestation](https://docs.github.com/actions/security-for-github-actions/using-artifact-attestations) for every installer, linking it to the exact workflow run and commit: `gh attestation verify <file> --repo Abdulllah-Rizwan/Stint`
+
+To build independently, check out the tag and run `npm ci && npm run build`.
