@@ -61,15 +61,17 @@ jobs:
     runs-on: ubuntu-22.04
     permissions:
       contents: read
-      issues: write
-      checks: write
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-      - uses: rustsec/audit-check@69366f33c96575abad1ee0dba8212993eecbe998 # v2.0.0
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-          working-directory: src-tauri
+      # Run cargo-audit directly rather than via rustsec/audit-check: that action
+      # posts a check run with GITHUB_TOKEN, which is read-only on Dependabot PRs
+      # and made the job fail with "Not Found" even when no advisories were found.
+      - name: cargo audit
+        working-directory: src-tauri
+        run: |
+          cargo install cargo-audit --locked
+          cargo audit
       - name: npm audit
         run: npm audit --audit-level=high
