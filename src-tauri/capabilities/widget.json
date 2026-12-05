@@ -1,0 +1,16 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "widget",
+  "description": "The session widget. It can read the status, open its own menu, move itself and open the main window; nothing else.",
+  "windows": [
+    "widget"
+  ],
+  "local": true,
+  "permissions": [
+    "allow-get-status",
+    "allow-widget-menu",
+    "allow-widget-drag",
+    "allow-open-main",
+    "core:event:allow-listen"
+  ]
+}

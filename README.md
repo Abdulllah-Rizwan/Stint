@@ -23,6 +23,7 @@ Everything stays on your computer. Stint has no account, no cloud, no telemetry,
 |---|---|
 | ⏱ **Automatic tracking** | Samples the foreground app every 5 seconds. Away time (no keyboard or mouse input) is excluded. |
 | 🎯 **Focus sessions** | Auto-detected stretches of productive work (default: 25+ min, with interruptions under 5 min tolerated), plus a manual focus timer. |
+| ⭕ **Session widget** | A small always-on-top circle shows how long your current session has been running: a focus countdown, a break countdown, or plain work time. Click it to start or end focus sessions and breaks, or to pause tracking. Drag it anywhere. |
 | 🗂 **Categories** | Apps are categorized automatically (Coding, Design, Writing, Meetings, Communication, Browsing, Entertainment…). Fix any app with one click. |
 | 📊 **Day & week views** | Timeline, hourly chart, top apps, category split, context-switch count. |
 | 🔒 **Private by default** | Only app names are recorded. Window titles are opt-in. Excluded-apps list, pause button, auto-delete, export, and one-click erase. |
@@ -51,6 +52,8 @@ gh attestation verify Stint_0.1.0_x64-setup.exe --repo Abdulllah-Rizwan/Stint
 
 Closing the window keeps Stint tracking in the tray / menu bar. Use **Quit Stint** from the tray menu to stop it.
 
+The **session widget** (the timer circle) can be hidden from its own menu and brought back with **Show session widget** in the tray menu or in Settings.
+
 ### Platform notes
 
 - **macOS:** app names need no special permission. If you turn on **Record window titles**, macOS asks for **Screen Recording** permission, because that's how macOS gates reading other apps' window titles. Stint never captures screen contents.
@@ -63,7 +66,8 @@ Closing the window keeps Stint tracking in the tray / menu bar. Use **Quit Stint
 2. If you've been idle longer than the **Away after** threshold (default 5 min), the current span is closed at the moment input stopped. Away time is never counted.
 3. Consecutive samples of the same app are merged into one span and written to a local SQLite database.
 4. If the computer sleeps, the gap is detected and not counted.
-5. **Work time** is the sum of all spans. **Focus sessions** are runs of *productive*-category spans where no gap or non-productive interruption exceeds the allowed interruption, and that last at least the minimum session length.
+5. The **current session** shown in the sidebar and the session widget is the run of activity up to now in which no gap exceeds the allowed interruption. A break always starts a new one. **Breaks** pause tracking until you end them.
+6. **Work time** is the sum of all spans. **Focus sessions** are runs of *productive*-category spans where no gap or non-productive interruption exceeds the allowed interruption, and that last at least the minimum session length.
 
 Productivity per category is fixed: Coding, Design, Writing, Research, and Meetings are *productive*. Communication, Browsing, Utilities, and Other are *neutral*. Entertainment and Social Media are *distracting*. If you do real work in a browser, reassign it to *Research*.
 
@@ -98,6 +102,8 @@ src-tauri/
   src/summary.rs     totals, categories, focus-session detection
   src/categories.rs  category list + app-name heuristics
   src/commands.rs    IPC commands exposed to the UI (all inputs validated)
+  src/control.rs     pause, focus and break actions shared by the UI, tray and widget
+  src/widget.rs      the floating session widget window and its menu
   src/export.rs      CSV / JSON export
   capabilities/      Tauri permissions: the UI may call only Stint's own commands
   tauri.conf.json    window, strict CSP, bundling

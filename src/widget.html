@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Stint session</title>
+  <link rel="stylesheet" href="widget.css">
+  <script src="widget.js" defer></script>
+</head>
+<body>
+  <button class="orb" id="orb" data-state="away" aria-haspopup="menu" aria-label="Stint session">
+    <svg viewBox="0 0 64 64" class="ring" aria-hidden="true">
+      <circle cx="32" cy="32" r="27" class="ring-bg"></circle>
+      <circle cx="32" cy="32" r="27" class="ring-fg" id="ring"></circle>
+    </svg>
+    <span class="orb-center">
+      <span class="orb-time" id="time">–</span>
+      <span class="orb-label" id="label"></span>
+    </span>
+  </button>
+</body>
+</html>

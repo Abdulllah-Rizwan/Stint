@@ -4,15 +4,15 @@
 use std::path::PathBuf;
 
 use serde::Serialize;
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Manager, State, WebviewWindow};
 use tauri_plugin_autostart::ManagerExt;
 
-use crate::categories::{self, Category};
-use crate::db::{self, ManualSession};
+use crate::categories::{self, Category, Productivity};
+use crate::db::{self, Break, ManualSession};
 use crate::settings::{clean_text, Settings, MAX_APP_NAME_LEN};
 use crate::summary::{self, Categorizer, IntervalTotal, Summary};
 use crate::tracker::{unix_now, Current};
-use crate::{export, lock, AppState};
+use crate::{control, export, lock, widget, AppState};
 
 type CmdResult<T> = Result<T, String>;
 
@@ -91,51 +91,132 @@ pub fn get_interval_totals(
         .collect())
 }
 
+/// How far back to look for the start of the current work session.
+const SESSION_LOOKBACK_SECS: i64 = 86_400;
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Status {
     paused: bool,
     current: Option<Current>,
+    current_category: Option<String>,
+    current_productivity: Option<Productivity>,
     active_focus: Option<ManualSession>,
+    active_break: Option<Break>,
+    /// Start of the work session still going on: activity with no gap longer
+    /// than the allowed interruption. `None` while away, paused or on a break.
+    session_start: Option<i64>,
     now: i64,
 }
 
 #[tauri::command]
 pub fn get_status(state: State<'_, AppState>) -> CmdResult<Status> {
-    let active_focus = db::active_focus(&lock(&state.db)).map_err(err)?;
+    let now = unix_now();
+    let paused = state
+        .tracker
+        .paused
+        .load(std::sync::atomic::Ordering::SeqCst);
+    // Read the tracker before locking the database: the tracker locks them in that order.
+    let current = state.tracker.current();
+    let gap = i64::from(state.tracker.settings().focus_break_tolerance_minutes) * 60;
+
+    let conn = lock(&state.db);
+    let active_focus = db::active_focus(&conn).map_err(err)?;
+    let active_break = db::active_break(&conn).map_err(err)?;
+    let (current_category, current_productivity) = match &current {
+        Some(c) => {
+            let overrides = db::category_overrides(&conn).map_err(err)?;
+            let category = Categorizer::new(&overrides).category(&c.app);
+            let productivity = categories::productivity_of(&category);
+            (Some(category), Some(productivity))
+        }
+        None => (None, None),
+    };
+    let session_start = if paused || active_break.is_some() {
+        None
+    } else {
+        let floor = db::last_break_end(&conn)
+            .map_err(err)?
+            .map_or(now - SESSION_LOOKBACK_SECS, |b| {
+                b.max(now - SESSION_LOOKBACK_SECS)
+            });
+        let spans = db::spans_since_desc(&conn, floor).map_err(err)?;
+        // The open span may not be on disk yet; it runs until now.
+        let live = current.as_ref().map(|c| (c.since, now));
+        summary::session_start(live.into_iter().chain(spans), now, gap, floor)
+    };
+    drop(conn);
+
     Ok(Status {
-        paused: state
-            .tracker
-            .paused
-            .load(std::sync::atomic::Ordering::SeqCst),
-        current: state.tracker.current(),
+        paused,
+        current,
+        current_category,
+        current_productivity,
         active_focus,
-        now: unix_now(),
+        active_break,
+        session_start,
+        now,
     })
 }
 
 #[tauri::command]
 pub fn set_paused(app: AppHandle, paused: bool) -> CmdResult<()> {
-    crate::apply_pause(&app, paused);
-    Ok(())
+    control::set_paused(&app, paused)
 }
 
 #[tauri::command]
-pub fn start_focus(
-    state: State<'_, AppState>,
-    label: String,
-    target_minutes: u32,
-) -> CmdResult<ManualSession> {
-    if !(1..=480).contains(&target_minutes) {
-        return Err("Target must be between 1 and 480 minutes".into());
+pub fn start_focus(app: AppHandle, label: String, target_minutes: u32) -> CmdResult<ManualSession> {
+    control::start_focus(&app, &label, target_minutes)
+}
+
+#[tauri::command]
+pub fn stop_focus(app: AppHandle) -> CmdResult<()> {
+    control::stop_focus(&app)
+}
+
+#[tauri::command]
+pub fn start_break(app: AppHandle, target_minutes: u32) -> CmdResult<Break> {
+    control::start_break(&app, target_minutes)
+}
+
+#[tauri::command]
+pub fn end_break(app: AppHandle) -> CmdResult<()> {
+    control::end_break(&app)
+}
+
+fn require_widget(window: &WebviewWindow) -> CmdResult<()> {
+    if window.label() == widget::LABEL {
+        Ok(())
+    } else {
+        Err("Only available in the session widget".into())
     }
-    let label = clean_text(&label, 120);
-    db::start_focus(&lock(&state.db), unix_now(), target_minutes, &label).map_err(err)
+}
+
+/// Open the session menu at the cursor (called when the widget is clicked).
+#[tauri::command]
+pub fn widget_menu(window: WebviewWindow) -> CmdResult<()> {
+    require_widget(&window)?;
+    let w = window.clone();
+    // Menus must be shown from the main thread; don't block this IPC call on it.
+    window
+        .run_on_main_thread(move || {
+            if let Err(e) = widget::show_menu(&w) {
+                eprintln!("stint: failed to show widget menu: {e}");
+            }
+        })
+        .map_err(err)
+}
+
+/// Start moving the widget with the mouse (called when it's dragged).
+#[tauri::command]
+pub fn widget_drag(window: WebviewWindow) -> CmdResult<()> {
+    require_widget(&window)?;
+    window.start_dragging().map_err(err)
 }
 
 #[tauri::command]
-pub fn stop_focus(state: State<'_, AppState>) -> CmdResult<()> {
-    db::stop_focus(&lock(&state.db), unix_now()).map_err(err)
+pub fn open_main(app: AppHandle) {
+    crate::show_main(&app);
 }
 
 #[tauri::command]
@@ -144,7 +225,11 @@ pub fn get_settings(state: State<'_, AppState>) -> Settings {
 }
 
 #[tauri::command]
-pub fn save_settings(state: State<'_, AppState>, settings: Settings) -> CmdResult<Settings> {
+pub fn save_settings(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    settings: Settings,
+) -> CmdResult<Settings> {
     let settings = settings.normalized();
     settings.validate()?;
     let was_capturing = state.tracker.settings().capture_titles;
@@ -161,6 +246,8 @@ pub fn save_settings(state: State<'_, AppState>, settings: Settings) -> CmdResul
     if was_capturing && !settings.capture_titles {
         state.tracker.drop_titles(&state.db);
     }
+    widget::apply_visibility(&app, settings.show_widget);
+    control::notify(&app);
     Ok(settings)
 }
 
