@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-05
+
 ### Added
 - Session widget: a small always-on-top circle showing how long the current session has been running, as a focus countdown, a break countdown, or work time colored by how productive the current app is. Click it for a menu to start or end focus sessions and breaks, pause tracking, or open Stint. Drag it anywhere; it remembers where you left it. Hide it from its menu, and bring it back from the tray menu or Settings.
 - Breaks: start a 5–30 minute break from the widget. A break ends any running focus session and pauses tracking until you end it.
@@ -23,5 +25,6 @@ First public release.
 - Tray / menu bar icon, launch at login, and single-instance protection.
 - Installers for macOS (universal), Windows (NSIS and MSI), and Linux (AppImage and .deb), published with SHA-256 checksums and GitHub build-provenance attestations.
 
-[Unreleased]: https://github.com/Abdulllah-Rizwan/Stint/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/Abdulllah-Rizwan/Stint/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/Abdulllah-Rizwan/Stint/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Abdulllah-Rizwan/Stint/releases/tag/v0.1.0
