@@ -12,14 +12,7 @@ A running record of decisions, state, and things to remember. Newest entries fir
 | **Repository** | https://github.com/Abdulllah-Rizwan/Stint (public, MIT) |
 | **CI on `main`** | Green |
 | **Installers** | macOS universal `.dmg`, Windows `.exe` and `.msi`, Linux `.deb` and `.AppImage`, all **unsigned** |
-| **Tested by hand** | v0.1.0 Windows `.exe` installed 2026-12-01; results not recorded. **v0.2.0 not yet tested by hand** (see "Open items") |
-
----|---|
-| **Latest release** | [v0.1.0](https://github.com/Abdulllah-Rizwan/Stint/releases/tag/v0.1.0), published 2026-12-01 and marked Latest |
-| **Repository** | https://github.com/Abdulllah-Rizwan/Stint (public, MIT) |
-| **CI on `main`** | Green |
-| **Installers** | macOS universal `.dmg`, Windows `.exe` and `.msi`, Linux `.deb` and `.AppImage`, all **unsigned** |
-| **Tested by hand** | Windows `.exe` installed 2026-12-01. Results not yet recorded (see "Open items") |
+| **Tested by hand** | v0.2.0 Windows `.exe` installed over v0.1.0 on 2026-12-05 (in place at `D:\Stint`, data kept). The session widget appears and its timer runs. The other widget checks are still open (see "Open items") |
 
 ---
 
@@ -133,7 +126,12 @@ A tag with a hyphen, such as `v0.2.0-beta.1`, is automatically marked as a pre-r
 
 ## Open items
 
-- [ ] **Hand-test the session widget** (PR #11) on Windows and macOS. Check that the circle is transparent with no square border or shadow, that click opens the menu and drag moves the widget, that the position survives a restart, and that the widget doesn't steal focus at startup.
+- [ ] **Hand-test the session widget** (PR #11) on Windows and macOS.
+  - [x] Windows, 2026-12-05: v0.2.0 upgraded in place from v0.1.0 with the `.exe`; the circular timer appears and runs.
+  - [ ] The circle is transparent, with no square border or shadow
+  - [ ] Click opens the menu (start/end focus and break work) and drag moves the widget
+  - [ ] The position survives a restart, and the widget doesn't steal focus at startup
+  - [ ] macOS
 
 - [ ] **Record the results of the hand test of v0.1.0 on Windows**: does the tray icon appear, is time tracked while switching apps, and does the Today view show it?
 - [ ] **Dependabot PR #6** (`active-win-pos-rs` 0.9 → 0.11) was deliberately deferred. It adds Wayland support on Linux (KDE and Hyprland), but brings in about 20 crates, including a beta `hyprland` crate and `kdotool`, which needs D-Bus. CI passed on it. Evaluate it for 0.2.0.
