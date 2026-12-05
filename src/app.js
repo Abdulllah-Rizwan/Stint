@@ -5,6 +5,7 @@
 // DOM nodes and set text with textContent only.
 
 const invoke = window.__TAURI__.core.invoke;
+const listen = window.__TAURI__.event.listen;
 
 const CATEGORY_COLORS = {
   'Coding': '#4f7cff',
@@ -401,6 +402,7 @@ async function renderSettings() {
   setSelect($('s-focus-min'), s.focusMinMinutes);
   setSelect($('s-focus-tol'), s.focusBreakToleranceMinutes);
   setSelect($('s-retention'), s.retentionDays);
+  $('s-widget').checked = s.showWidget;
   $('s-autostart').checked = autostart;
   $('settings-msg').textContent = '';
 }
@@ -425,19 +427,28 @@ async function refreshStatus() {
   const st = state.status;
   const dot = $('status-dot');
   dot.className = 'dot';
-  if (st.paused) {
+  if (st.activeBreak) {
+    const b = st.activeBreak;
+    const left = b.start + b.targetMinutes * 60 - st.now;
+    dot.classList.add('break');
+    $('status-text').textContent = 'On a break';
+    $('status-sub').textContent = left >= 0 ? `${fmtDur(left)} left` : `${fmtDur(-left)} over`;
+  } else if (st.paused) {
     dot.classList.add('paused');
     $('status-text').textContent = 'Paused';
     $('status-sub').textContent = 'Nothing is being recorded';
   } else if (st.current) {
     dot.classList.add('on');
     $('status-text').textContent = st.current.app;
-    $('status-sub').textContent = `for ${fmtDur(st.now - st.current.since)}`;
+    const inApp = `${fmtDur(st.now - st.current.since)} in this app`;
+    $('status-sub').textContent = st.sessionStart != null
+      ? `Session ${fmtDur(st.now - st.sessionStart)} · ${inApp}`
+      : inApp;
   } else {
     $('status-text').textContent = 'Away';
     $('status-sub').textContent = 'Waiting for activity';
   }
-  $('pause-btn').textContent = st.paused ? 'Resume tracking' : 'Pause tracking';
+  $('pause-btn').textContent = st.activeBreak ? 'End break' : st.paused ? 'Resume tracking' : 'Pause tracking';
   if (state.view === 'focus') renderFocusTimer();
 }
 
@@ -468,7 +479,8 @@ function wire() {
   for (const b of document.querySelectorAll('.nav-item')) b.addEventListener('click', () => switchView(b.dataset.view));
 
   $('pause-btn').addEventListener('click', async () => {
-    await call('set_paused', { paused: !(state.status && state.status.paused) });
+    if (state.status && state.status.activeBreak) await call('end_break');
+    else await call('set_paused', { paused: !(state.status && state.status.paused) });
     await refreshStatus();
     refresh();
   });
@@ -521,6 +533,7 @@ function wire() {
       focusMinMinutes: Number($('s-focus-min').value),
       focusBreakToleranceMinutes: Number($('s-focus-tol').value),
       retentionDays: Number($('s-retention').value),
+      showWidget: $('s-widget').checked,
     };
     await call('save_settings', { settings });
     await call('set_autostart', { enabled: $('s-autostart').checked }).catch(() => {});
@@ -538,6 +551,16 @@ function wire() {
 
   // Re-render when the window comes back, and roll over at midnight.
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { refreshStatus(); refresh(); } });
+
+  // Focus sessions and breaks can also be started from the session widget or the tray.
+  listen('status-changed', async () => {
+    await refreshStatus();
+    if (!document.hidden && state.view !== 'settings') refresh();
+    if (!document.hidden && state.view === 'settings') {
+      const s = await call('get_settings');
+      $('s-widget').checked = s.showWidget;
+    }
+  }).catch(console.error);
 }
 
 async function main() {

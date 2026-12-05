@@ -1,22 +1,34 @@
 mod categories;
 mod commands;
+mod control;
 mod db;
 mod export;
 mod settings;
 mod summary;
 mod tracker;
+mod widget;
 
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, RunEvent, WindowEvent, Wry};
 
 pub struct AppState {
     pub db: Arc<Mutex<rusqlite::Connection>>,
     pub tracker: Arc<tracker::Shared>,
-    pause_item: Mutex<Option<MenuItem<Wry>>>,
+    tray_items: Mutex<Option<TrayItems>>,
+    /// Last known widget position (physical pixels), saved shortly after it stops moving.
+    widget_pos: Mutex<Option<(i32, i32)>>,
+    widget_save_pending: AtomicBool,
+}
+
+/// Tray menu items whose labels follow the app state.
+struct TrayItems {
+    pause: MenuItem<Wry>,
+    widget: MenuItem<Wry>,
 }
 
 /// Lock a mutex, recovering from poisoning (a panicked tick must not brick the app).
@@ -55,43 +67,60 @@ fn show_main(app: &AppHandle) {
     }
 }
 
-pub(crate) fn apply_pause(app: &AppHandle, paused: bool) {
-    let state = app.state::<AppState>();
-    state.tracker.set_paused(&state.db, paused);
-    let item = lock(&state.pause_item);
-    if let Some(item) = item.as_ref() {
-        let _ = item.set_text(if paused {
-            "Resume tracking"
-        } else {
-            "Pause tracking"
-        });
+/// Handles every menu event: the tray menu and the session widget menu share ids.
+/// (Tauri delivers each menu event to every global listener, so there is exactly one.)
+fn on_menu_event(app: &AppHandle, event: MenuEvent) {
+    let id = event.id().as_ref();
+    let result = match id {
+        "open" => {
+            show_main(app);
+            Ok(())
+        }
+        "pause" => control::toggle_paused(app),
+        "end-focus" => control::stop_focus(app),
+        "end-break" => control::end_break(app),
+        "hide-widget" => widget::set_visible(app, false),
+        "toggle-widget" => {
+            let shown = app.state::<AppState>().tracker.settings().show_widget;
+            widget::set_visible(app, !shown)
+        }
+        "quit" => {
+            app.exit(0);
+            Ok(())
+        }
+        _ => {
+            if let Some(m) = id.strip_prefix("focus:").and_then(|m| m.parse().ok()) {
+                control::start_focus(app, "", m).map(drop)
+            } else if let Some(m) = id.strip_prefix("break:").and_then(|m| m.parse().ok()) {
+                control::start_break(app, m).map(drop)
+            } else {
+                Ok(())
+            }
+        }
+    };
+    if let Err(e) = result {
+        eprintln!("stint: menu action {id} failed: {e}");
     }
 }
 
-fn build_tray(app: &tauri::App) -> tauri::Result<MenuItem<Wry>> {
+fn build_tray(app: &tauri::App) -> tauri::Result<TrayItems> {
     let open = MenuItem::with_id(app, "open", "Open Stint", true, None::<&str>)?;
     let pause = MenuItem::with_id(app, "pause", "Pause tracking", true, None::<&str>)?;
+    let widget = MenuItem::with_id(
+        app,
+        "toggle-widget",
+        "Hide session widget",
+        true,
+        None::<&str>,
+    )?;
     let sep = PredefinedMenuItem::separator(app)?;
     let quit = MenuItem::with_id(app, "quit", "Quit Stint", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&open, &pause, &sep, &quit])?;
+    let menu = Menu::with_items(app, &[&open, &pause, &widget, &sep, &quit])?;
 
     let mut builder = TrayIconBuilder::with_id("main")
         .menu(&menu)
         .tooltip("Stint")
         .show_menu_on_left_click(false)
-        .on_menu_event(|app, event| match event.id().as_ref() {
-            "open" => show_main(app),
-            "pause" => {
-                let paused = app
-                    .state::<AppState>()
-                    .tracker
-                    .paused
-                    .load(std::sync::atomic::Ordering::SeqCst);
-                apply_pause(app, !paused);
-            }
-            "quit" => app.exit(0),
-            _ => {}
-        })
         .on_tray_icon_event(|tray, event| {
             if let TrayIconEvent::Click {
                 button: MouseButton::Left,
@@ -106,7 +135,7 @@ fn build_tray(app: &tauri::App) -> tauri::Result<MenuItem<Wry>> {
         builder = builder.icon(icon.clone());
     }
     builder.build(app)?;
-    Ok(pause)
+    Ok(TrayItems { pause, widget })
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -131,18 +160,26 @@ pub fn run() {
 
             let settings = db::load_settings(&conn)?;
             db::apply_retention(&conn, settings.retention_days, tracker::unix_now())?;
+            // A break survives restarts, and tracking stays paused until it ends.
+            let on_break = db::active_break(&conn)?.is_some();
 
             let db = Arc::new(Mutex::new(conn));
             let shared = Arc::new(tracker::Shared::new(settings));
+            shared.paused.store(on_break, Ordering::SeqCst);
             tracker::spawn(db.clone(), shared.clone());
             app.manage(AppState {
                 db,
                 tracker: shared,
-                pause_item: Mutex::new(None),
+                tray_items: Mutex::new(None),
+                widget_pos: Mutex::new(None),
+                widget_save_pending: AtomicBool::new(false),
             });
 
-            let pause = build_tray(app)?;
-            *lock(&app.state::<AppState>().pause_item) = Some(pause);
+            app.on_menu_event(on_menu_event);
+            let items = build_tray(app)?;
+            *lock(&app.state::<AppState>().tray_items) = Some(items);
+            widget::create(app.handle())?;
+            control::notify(app.handle());
 
             if !std::env::args().any(|a| a == "--minimized") {
                 show_main(app.handle());
@@ -150,10 +187,19 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            // Closing the window keeps tracking in the tray; quit from the tray menu.
-            if let WindowEvent::CloseRequested { api, .. } = event {
-                api.prevent_close();
-                let _ = window.hide();
+            let is_widget = window.label() == widget::LABEL;
+            match event {
+                // Closing a window keeps tracking in the tray; quit from the tray menu.
+                WindowEvent::CloseRequested { api, .. } => {
+                    api.prevent_close();
+                    if is_widget {
+                        let _ = widget::set_visible(window.app_handle(), false);
+                    } else {
+                        let _ = window.hide();
+                    }
+                }
+                WindowEvent::Moved(pos) if is_widget => widget::moved(window.app_handle(), *pos),
+                _ => {}
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -163,6 +209,11 @@ pub fn run() {
             commands::set_paused,
             commands::start_focus,
             commands::stop_focus,
+            commands::start_break,
+            commands::end_break,
+            commands::widget_menu,
+            commands::widget_drag,
+            commands::open_main,
             commands::get_settings,
             commands::save_settings,
             commands::clear_titles,
@@ -177,6 +228,7 @@ pub fn run() {
         .expect("error while building Stint")
         .run(|app, event| match event {
             RunEvent::Exit => {
+                widget::save_position(app);
                 let state = app.state::<AppState>();
                 state.tracker.close(&state.db);
             }

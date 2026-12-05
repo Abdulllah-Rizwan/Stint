@@ -16,6 +16,8 @@ pub struct Settings {
     pub focus_break_tolerance_minutes: u32,
     /// Delete activity older than this many days. 0 keeps everything.
     pub retention_days: u32,
+    /// Show the floating session widget (the always-on-top timer circle).
+    pub show_widget: bool,
 }
 
 impl Default for Settings {
@@ -32,6 +34,7 @@ impl Default for Settings {
             focus_min_minutes: 25,
             focus_break_tolerance_minutes: 5,
             retention_days: 0,
+            show_widget: true,
         }
     }
 }
@@ -98,6 +101,13 @@ mod tests {
     #[test]
     fn defaults_are_valid() {
         assert!(Settings::default().validate().is_ok());
+    }
+
+    #[test]
+    fn settings_saved_before_the_widget_existed_show_it() {
+        let s: Settings = serde_json::from_str(r#"{"captureTitles":true}"#).unwrap();
+        assert!(s.show_widget);
+        assert!(s.capture_titles);
     }
 
     #[test]

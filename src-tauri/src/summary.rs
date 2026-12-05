@@ -313,6 +313,31 @@ pub fn detect_focus(timeline: &[TimelineSpan], settings: &Settings) -> Vec<Focus
     out
 }
 
+/// Start of the stretch of work still going on at `now`: activity where no
+/// gap is longer than `gap` seconds, ignoring anything before `floor` (such as
+/// the end of the last break). `None` if nothing happened within `gap` of `now`.
+///
+/// `spans` are `(start, end)` pairs, newest start first.
+pub fn session_start(
+    spans: impl IntoIterator<Item = (i64, i64)>,
+    now: i64,
+    gap: i64,
+    floor: i64,
+) -> Option<i64> {
+    let mut start: Option<i64> = None;
+    for (s, e) in spans {
+        let (s, e) = (s.max(floor), e.min(now));
+        if e < s {
+            continue;
+        }
+        if start.unwrap_or(now) - e > gap {
+            break;
+        }
+        start = Some(start.map_or(s, |cur| cur.min(s)));
+    }
+    start
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -371,6 +396,37 @@ mod tests {
             s.apps.iter().find(|a| a.app == "Weird").unwrap().category,
             "Other"
         );
+    }
+
+    #[test]
+    fn session_chains_short_gaps() {
+        let m = 60;
+        let now = 100 * m;
+        // Newest first: a 4 min gap is bridged, the 10 min gap before it isn't.
+        let spans = [(90 * m, 100 * m), (60 * m, 86 * m), (30 * m, 50 * m)];
+        assert_eq!(session_start(spans, now, 5 * m, 0), Some(60 * m));
+        // With a wider tolerance everything chains.
+        assert_eq!(session_start(spans, now, 10 * m, 0), Some(30 * m));
+    }
+
+    #[test]
+    fn session_ends_when_away_and_respects_floor() {
+        let m = 60;
+        // Last activity ended 6 minutes ago: the session is over.
+        assert_eq!(session_start([(0, 54 * m)], 60 * m, 5 * m, 0), None);
+        // Still within tolerance: the session continues.
+        assert_eq!(session_start([(0, 56 * m)], 60 * m, 5 * m, 0), Some(0));
+        // A break that ended at minute 40 starts a new session.
+        assert_eq!(
+            session_start([(0, 60 * m)], 60 * m, 5 * m, 40 * m),
+            Some(40 * m)
+        );
+        // Activity entirely before the floor doesn't count.
+        assert_eq!(
+            session_start([(50 * m, 60 * m), (0, 30 * m)], 60 * m, 30 * m, 40 * m),
+            Some(50 * m)
+        );
+        assert_eq!(session_start(Vec::new(), 60 * m, 5 * m, 0), None);
     }
 
     #[test]

@@ -5,6 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+- Session widget: a small always-on-top circle showing how long the current session has been running, as a focus countdown, a break countdown, or work time colored by how productive the current app is. Click it for a menu to start or end focus sessions and breaks, pause tracking, or open Stint. Drag it anywhere; it remembers where you left it. Hide it from its menu, and bring it back from the tray menu or Settings.
+- Breaks: start a 5–30 minute break from the widget. A break ends any running focus session and pauses tracking until you end it.
+- The sidebar now shows how long the current work session has lasted, and an **End break** button during a break.
+
 ## [0.1.0] - 2026-12-01
 
 First public release.

@@ -43,6 +43,16 @@ CREATE TABLE settings (
 );
 ";
 
+const SCHEMA_V2: &str = "
+CREATE TABLE breaks (
+    id             INTEGER PRIMARY KEY,
+    start_ts       INTEGER NOT NULL,
+    end_ts         INTEGER,
+    target_minutes INTEGER NOT NULL
+);
+CREATE INDEX idx_breaks_start ON breaks(start_ts);
+";
+
 pub fn open(path: &Path) -> DbResult<Connection> {
     let conn = Connection::open(path)?;
     configure(&conn)?;
@@ -74,6 +84,11 @@ fn migrate(conn: &Connection) -> DbResult<()> {
     if version < 1 {
         conn.execute_batch(&format!(
             "BEGIN; {SCHEMA_V1} PRAGMA user_version = 1; COMMIT;"
+        ))?;
+    }
+    if version < 2 {
+        conn.execute_batch(&format!(
+            "BEGIN; {SCHEMA_V2} PRAGMA user_version = 2; COMMIT;"
         ))?;
     }
     Ok(())
@@ -131,6 +146,16 @@ pub fn activity_in_range(conn: &Connection, from: i64, to: i64) -> DbResult<Vec<
             title: r.get(3)?,
         })
     })?;
+    rows.collect()
+}
+
+/// `(start, end)` of activity ending after `since`, newest start first.
+pub fn spans_since_desc(conn: &Connection, since: i64) -> DbResult<Vec<(i64, i64)>> {
+    let mut stmt = conn.prepare_cached(
+        "SELECT start_ts, end_ts FROM activity WHERE end_ts > ?1
+         ORDER BY start_ts DESC, id DESC",
+    )?;
+    let rows = stmt.query_map(params![since], |r| Ok((r.get(0)?, r.get(1)?)))?;
     rows.collect()
 }
 
@@ -229,17 +254,83 @@ pub fn focus_in_range(conn: &Connection, from: i64, to: i64) -> DbResult<Vec<Man
     rows.collect()
 }
 
+// ---------- breaks ----------
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Break {
+    pub id: i64,
+    pub start: i64,
+    pub end: Option<i64>,
+    pub target_minutes: i64,
+}
+
+pub fn active_break(conn: &Connection) -> DbResult<Option<Break>> {
+    conn.query_row(
+        "SELECT id, start_ts, end_ts, target_minutes FROM breaks
+         WHERE end_ts IS NULL ORDER BY start_ts DESC LIMIT 1",
+        [],
+        |r| {
+            Ok(Break {
+                id: r.get(0)?,
+                start: r.get(1)?,
+                end: r.get(2)?,
+                target_minutes: r.get(3)?,
+            })
+        },
+    )
+    .optional()
+}
+
+pub fn start_break(conn: &Connection, now: i64, target_minutes: u32) -> DbResult<Break> {
+    stop_break(conn, now)?;
+    conn.execute(
+        "INSERT INTO breaks (start_ts, target_minutes) VALUES (?1, ?2)",
+        params![now, target_minutes],
+    )?;
+    Ok(Break {
+        id: conn.last_insert_rowid(),
+        start: now,
+        end: None,
+        target_minutes: target_minutes.into(),
+    })
+}
+
+pub fn stop_break(conn: &Connection, now: i64) -> DbResult<()> {
+    conn.execute(
+        "UPDATE breaks SET end_ts = MAX(start_ts, ?1) WHERE end_ts IS NULL",
+        params![now],
+    )?;
+    Ok(())
+}
+
+/// When the most recent finished break ended.
+pub fn last_break_end(conn: &Connection) -> DbResult<Option<i64>> {
+    conn.query_row("SELECT MAX(end_ts) FROM breaks", [], |r| r.get(0))
+}
+
 // ---------- settings ----------
 
+fn load_value(conn: &Connection, key: &str) -> DbResult<Option<String>> {
+    conn.query_row(
+        "SELECT value FROM settings WHERE key = ?1",
+        params![key],
+        |r| r.get(0),
+    )
+    .optional()
+}
+
+fn save_value(conn: &Connection, key: &str, value: &str) -> DbResult<()> {
+    conn.execute(
+        "INSERT INTO settings (key, value) VALUES (?1, ?2)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        params![key, value],
+    )?;
+    Ok(())
+}
+
 pub fn load_settings(conn: &Connection) -> DbResult<Settings> {
-    let raw: Option<String> = conn
-        .query_row(
-            "SELECT value FROM settings WHERE key = 'settings'",
-            [],
-            |r| r.get(0),
-        )
-        .optional()?;
-    Ok(raw
+    Ok(load_value(conn, "settings")?
         .and_then(|s| serde_json::from_str::<Settings>(&s).ok())
         .filter(|s| s.validate().is_ok())
         .unwrap_or_default())
@@ -247,12 +338,17 @@ pub fn load_settings(conn: &Connection) -> DbResult<Settings> {
 
 pub fn save_settings(conn: &Connection, settings: &Settings) -> DbResult<()> {
     let json = serde_json::to_string(settings).expect("settings serialize");
-    conn.execute(
-        "INSERT INTO settings (key, value) VALUES ('settings', ?1)
-         ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-        params![json],
-    )?;
-    Ok(())
+    save_value(conn, "settings", &json)
+}
+
+/// Where the session widget was last left, in physical screen pixels.
+pub fn load_widget_position(conn: &Connection) -> DbResult<Option<(i32, i32)>> {
+    Ok(load_value(conn, "widget_position")?.and_then(|s| serde_json::from_str(&s).ok()))
+}
+
+pub fn save_widget_position(conn: &Connection, pos: (i32, i32)) -> DbResult<()> {
+    let json = serde_json::to_string(&pos).expect("position serialize");
+    save_value(conn, "widget_position", &json)
 }
 
 // ---------- maintenance ----------
@@ -267,6 +363,10 @@ pub fn apply_retention(conn: &Connection, retention_days: u32, now: i64) -> DbRe
         "DELETE FROM focus_sessions WHERE end_ts IS NOT NULL AND end_ts < ?1",
         params![cutoff],
     )?;
+    conn.execute(
+        "DELETE FROM breaks WHERE end_ts IS NOT NULL AND end_ts < ?1",
+        params![cutoff],
+    )?;
     Ok(())
 }
 
@@ -275,6 +375,7 @@ pub fn delete_all(conn: &Connection) -> DbResult<()> {
         "BEGIN;
          DELETE FROM activity;
          DELETE FROM focus_sessions;
+         DELETE FROM breaks;
          DELETE FROM app_categories;
          COMMIT;
          VACUUM;",
@@ -323,6 +424,59 @@ mod tests {
         assert_eq!(s.len(), 2);
         assert_eq!(s[0].end, Some(2000));
         assert_eq!(s[1].end, Some(3000));
+    }
+
+    #[test]
+    fn break_lifecycle() {
+        let c = open_in_memory().unwrap();
+        assert!(active_break(&c).unwrap().is_none());
+        assert_eq!(last_break_end(&c).unwrap(), None);
+        start_break(&c, 1000, 5).unwrap();
+        assert_eq!(active_break(&c).unwrap().unwrap().target_minutes, 5);
+        // Starting another closes the previous one.
+        start_break(&c, 1300, 10).unwrap();
+        assert_eq!(last_break_end(&c).unwrap(), Some(1300));
+        stop_break(&c, 1900).unwrap();
+        assert!(active_break(&c).unwrap().is_none());
+        assert_eq!(last_break_end(&c).unwrap(), Some(1900));
+        delete_all(&c).unwrap();
+        assert_eq!(last_break_end(&c).unwrap(), None);
+    }
+
+    #[test]
+    fn recent_spans_newest_first() {
+        let c = open_in_memory().unwrap();
+        insert_activity(&c, 0, 50, "Old", None).unwrap();
+        insert_activity(&c, 100, 150, "A", None).unwrap();
+        insert_activity(&c, 160, 200, "B", None).unwrap();
+        assert_eq!(
+            spans_since_desc(&c, 60).unwrap(),
+            vec![(160, 200), (100, 150)]
+        );
+    }
+
+    #[test]
+    fn widget_position_roundtrip() {
+        let c = open_in_memory().unwrap();
+        assert_eq!(load_widget_position(&c).unwrap(), None);
+        save_widget_position(&c, (-1200, 340)).unwrap();
+        save_widget_position(&c, (10, 20)).unwrap();
+        assert_eq!(load_widget_position(&c).unwrap(), Some((10, 20)));
+        // Settings and the widget position live side by side.
+        assert_eq!(load_settings(&c).unwrap(), Settings::default());
+    }
+
+    #[test]
+    fn migrates_v1_database() {
+        let c = Connection::open_in_memory().unwrap();
+        c.execute_batch(&format!("{SCHEMA_V1} PRAGMA user_version = 1;"))
+            .unwrap();
+        migrate(&c).unwrap();
+        let v: i64 = c
+            .pragma_query_value(None, "user_version", |r| r.get(0))
+            .unwrap();
+        assert_eq!(v, 2);
+        start_break(&c, 1, 5).unwrap();
     }
 
     #[test]

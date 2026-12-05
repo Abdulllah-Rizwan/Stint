@@ -1,0 +1,82 @@
+/* The session widget: a 64px transparent, always-on-top window holding one circle. */
+:root {
+  color-scheme: light dark;
+  --face: #ffffff;
+  --text: #171b26;
+  --muted: #646b7c;
+  --track: #e3e6ed;
+  --productive: #2f9e76;
+  --neutral: #9aa1b0;
+  --distracting: #e0525e;
+  --focus: #4f7cff;
+  --break: #e8932c;
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --face: #1f2430;
+    --text: #e9ecf2;
+    --muted: #a0a7b6;
+    --track: #313746;
+    --productive: #4fc595;
+    --neutral: #7d8597;
+    --distracting: #f06d78;
+    --focus: #6f94ff;
+    --break: #f2a94e;
+  }
+}
+
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; width: 100%; height: 100%; overflow: hidden;
+  background: transparent;
+  user-select: none; -webkit-user-select: none;
+}
+body { display: grid; place-items: center; font-family: var(--font); }
+
+.orb {
+  --ring: var(--neutral);
+  position: relative; width: 56px; height: 56px; padding: 0;
+  border: 0; border-radius: 50%;
+  background: var(--face); color: var(--text);
+  box-shadow: 0 1px 4px rgba(10, 14, 24, .28);
+  cursor: pointer; outline: none;
+  transition: transform .12s ease;
+}
+.orb:hover { transform: scale(1.05); }
+.orb:active { transform: scale(.97); }
+.orb:focus-visible { box-shadow: 0 0 0 2px var(--focus), 0 1px 4px rgba(10, 14, 24, .28); }
+
+.ring { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+.ring circle { fill: none; stroke-width: 4.5; }
+.ring-bg { stroke: var(--track); }
+/* Circumference of r=27 is 169.65; widget.js sets stroke-dashoffset for progress. */
+.ring-fg {
+  stroke: var(--ring); stroke-linecap: round;
+  stroke-dasharray: 169.65; stroke-dashoffset: 169.65;
+  transition: stroke-dashoffset .6s ease, stroke .3s ease;
+}
+
+.orb-center {
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  line-height: 1;
+}
+.orb-time { font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.orb-label { margin-top: 3px; font-size: 7.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.orb-label:empty { display: none; }
+
+.orb[data-state="focus"] { --ring: var(--focus); }
+.orb[data-state="focus"] .orb-label { color: var(--focus); }
+.orb[data-state="focus-done"] { --ring: var(--productive); }
+.orb[data-state="focus-done"] .orb-label { color: var(--productive); }
+.orb[data-state="break"] { --ring: var(--break); }
+.orb[data-state="break"] .orb-label { color: var(--break); }
+.orb[data-state="break-over"] { --ring: var(--distracting); }
+.orb[data-state="break-over"] .orb-label { color: var(--distracting); }
+.orb[data-state="work"][data-prod="productive"] { --ring: var(--productive); }
+.orb[data-state="work"][data-prod="distracting"] { --ring: var(--distracting); }
+.orb[data-state="paused"] .orb-time,
+.orb[data-state="away"] .orb-time { color: var(--muted); }
+.orb-time.long { font-size: 11px; }
