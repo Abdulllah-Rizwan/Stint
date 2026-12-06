@@ -16,6 +16,34 @@ A running record of decisions, state, and things to remember. Newest entries fir
 
 ---
 
+## 2026-12-06: Focus coach (branch `feat/focus-coach`, not yet merged)
+
+Feedback that prompted it: the widget stayed on top of a fullscreen YouTube video. Also, Stint should behave more like Rize: the timer should switch to focus by itself after about 16 minutes, and it should notice Facebook and ask "is this productive?", repeating about a minute after "thanks for letting me know".
+
+**What was built**
+- **Widget hides during fullscreen.** Windows asks the shell with `SHQueryUserNotificationState` (BUSY / D3D fullscreen / presentation mode). macOS and Linux compare the foreground window's bounds with each monitor, in both points and pixels. The widget fades out and turns click-through instead of hiding (see the focus findings below). Setting: "Hide the widget during fullscreen", on by default.
+- **Automatic focus.** `summary::focus_run` finds the productive stretch still going on, using the same chaining rule as `detect_focus`. In the widget the ring fills toward focus while you warm up, turns blue with "FOCUS" once the run reaches `focus_min_minutes`, and turns amber with "BREAK?" after `break_reminder_minutes`. **Default `focus_min_minutes` changed from 25 to 15**; saved settings keep their value.
+- **Website recognition** (`sites.rs`). For browsers, the title is matched in memory against about 30 sites, and the span is stored under the site name ("YouTube"). Titles are still stored only if "Record window titles" is on. An excluded browser stays excluded. Setting: "Recognize websites", on by default. **This changes the privacy model**: SECURITY.md and README were updated.
+- **Coach + nudge card** (`coach.rs` is pure and unit-tested; `nudge.rs` is the window and the 1 s watcher thread). Card types:
+  - Distraction, after 3 min by default. "Thanks for the nudge" asks again after 60 s. "Yes, it's work" silences that app until local midnight.
+  - Break suggestion, after 90 min by default. Never during a focus timer. Snoozes for 20 min.
+  - Focus timer done, with a break 1/5 the length of the session.
+  - Welcome back: a break whose time is up now **ends by itself** once input resumes, so a forgotten break no longer leaves tracking paused.
+- **Daily focus goal (3 h) + streak** on Today. Days with no activity are rest days and don't break the streak. Week view: dashed goal line and ✓ on days the goal was met. New Settings section, "Coaching".
+- `status.rs` now holds the status computation shared by `get_status` and the coach.
+
+**Platform findings (measured on this machine, Windows 10)**
+- `SHQueryUserNotificationState`: a borderless fullscreen window gives 2 (BUSY); a maximized window gives 5. So it doesn't mistake maximized for fullscreen, which a size check can with an auto-hiding taskbar.
+- tao clears `MARKER_DONT_FOCUS` right after creating a window, and then calls `ShowWindow(SW_SHOW)` on **every** window-flag change. Re-showing a *hidden* window therefore uses `SW_SHOW`. Calling `SW_SHOW` on an *already visible* window did **not** take the foreground in a test. That's why the nudge card is created visible (no activation at creation) and stays visible, switching only content and click-through.
+- `windows-sys 0.61` was already in the lockfile through Tauri; adding it as a direct Windows-only dependency added no new crates.
+
+**Verification**
+- Linux container (`rust:bookworm` + WebKitGTK, same packages as CI): `cargo fmt --check`, `cargo clippy --all-targets --locked -D warnings` and `cargo test --locked` (52 passed) are all green.
+- The Windows-only code (`fullscreen::active`) was checked by reading the `windows-sys` binding, not compiled; CI's Windows job will compile it.
+- The UI was checked in headless Chrome with a mocked Tauri bridge (widget states, nudge cards, Today/Week/Settings, light and dark). **Not yet run in the real app.**
+
+---
+
 ## 2026-12-05: Released v0.2.0
 
 - [PR #12](https://github.com/Abdulllah-Rizwan/Stint/pull/12) (squash-merged as `38a4bc0`) bumped the version to 0.2.0 in `package.json`, `package-lock.json`, `Cargo.toml`, `Cargo.lock` and `tauri.conf.json`, and moved the changelog notes under `[0.2.0]`. `cargo metadata --locked` (no build needed) confirmed the lockfile is consistent.
@@ -125,6 +153,14 @@ A tag with a hyphen, such as `v0.2.0-beta.1`, is automatically marked as a pre-r
 ---
 
 ## Open items
+
+- [ ] **Hand-test the focus coach** (branch `feat/focus-coach`) on Windows:
+  - [ ] Fullscreen YouTube (press F): the widget fades out within about 1 s, YouTube's bottom-right controls stay clickable, and the widget returns on Esc. A maximized window doesn't hide it.
+  - [ ] Code for 15 min: the ring fills green, then turns blue with FOCUS and a ripple.
+  - [ ] Facebook or YouTube in Chrome shows as "Facebook"/"YouTube" in Today. After 3 min a card appears beside the widget **without taking keyboard focus** (keep typing in the page). "Thanks" makes it come back after about 1 min; "Yes, it's work" stops it for the day; switching to work hides it.
+  - [ ] A 5-min break, left to run over: on return, the break ends by itself and the "Welcome back" card shows.
+  - [ ] A focus timer reaching its target shows "Focus session complete".
+  - [ ] macOS (needs Screen Recording permission for website recognition)
 
 - [ ] **Hand-test the session widget** (PR #11) on Windows and macOS.
   - [x] Windows, 2026-12-05: v0.2.0 upgraded in place from v0.1.0 with the `.exe`; the circular timer appears and runs.

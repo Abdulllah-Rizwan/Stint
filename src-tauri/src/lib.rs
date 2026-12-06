@@ -1,9 +1,14 @@
 mod categories;
+mod coach;
 mod commands;
 mod control;
 mod db;
 mod export;
+mod fullscreen;
+mod nudge;
 mod settings;
+mod sites;
+mod status;
 mod summary;
 mod tracker;
 mod widget;
@@ -23,6 +28,9 @@ pub struct AppState {
     /// Last known widget position (physical pixels), saved shortly after it stops moving.
     widget_pos: Mutex<Option<(i32, i32)>>,
     widget_save_pending: AtomicBool,
+    /// A fullscreen app is in front and the widget has stepped aside.
+    pub fullscreen: AtomicBool,
+    pub coach: Mutex<coach::Coach>,
 }
 
 /// Tray menu items whose labels follow the app state.
@@ -173,12 +181,16 @@ pub fn run() {
                 tray_items: Mutex::new(None),
                 widget_pos: Mutex::new(None),
                 widget_save_pending: AtomicBool::new(false),
+                fullscreen: AtomicBool::new(false),
+                coach: Mutex::default(),
             });
 
             app.on_menu_event(on_menu_event);
             let items = build_tray(app)?;
             *lock(&app.state::<AppState>().tray_items) = Some(items);
             widget::create(app.handle())?;
+            nudge::create(app.handle())?;
+            nudge::spawn_watcher(app.handle().clone());
             control::notify(app.handle());
 
             if !std::env::args().any(|a| a == "--minimized") {
@@ -190,11 +202,12 @@ pub fn run() {
             let is_widget = window.label() == widget::LABEL;
             match event {
                 // Closing a window keeps tracking in the tray; quit from the tray menu.
+                // (The nudge card never closes; it only goes blank.)
                 WindowEvent::CloseRequested { api, .. } => {
                     api.prevent_close();
                     if is_widget {
                         let _ = widget::set_visible(window.app_handle(), false);
-                    } else {
+                    } else if window.label() != nudge::LABEL {
                         let _ = window.hide();
                     }
                 }
@@ -213,6 +226,8 @@ pub fn run() {
             commands::end_break,
             commands::widget_menu,
             commands::widget_drag,
+            commands::nudge_current,
+            commands::nudge_answer,
             commands::open_main,
             commands::get_settings,
             commands::save_settings,

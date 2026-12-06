@@ -1,0 +1,14 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "nudge",
+  "description": "The nudge card. It can read the nudge it should show and report which button was clicked; nothing else.",
+  "windows": [
+    "nudge"
+  ],
+  "local": true,
+  "permissions": [
+    "allow-nudge-current",
+    "allow-nudge-answer",
+    "core:event:allow-listen"
+  ]
+}

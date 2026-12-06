@@ -41,6 +41,31 @@
           </div>
         </header>
 
+        <div class="card goal-card" id="goal-card">
+          <div class="goal-ring" aria-hidden="true">
+            <svg viewBox="0 0 120 120" class="ring">
+              <circle cx="60" cy="60" r="52" class="ring-bg"></circle>
+              <circle cx="60" cy="60" r="52" class="ring-fg" id="goal-fg"></circle>
+            </svg>
+            <div class="ring-center"><span class="goal-pct" id="goal-pct">–</span></div>
+          </div>
+          <div class="goal-block">
+            <div class="kpi-label">Daily focus goal</div>
+            <div class="goal-value" id="goal-value">–</div>
+            <div class="kpi-sub" id="goal-sub"></div>
+          </div>
+          <div class="goal-block">
+            <div class="kpi-label">Streak</div>
+            <div class="goal-value" id="streak-value">–</div>
+            <div class="kpi-sub" id="streak-sub"></div>
+          </div>
+          <div class="goal-block">
+            <div class="kpi-label">Distracting time</div>
+            <div class="goal-value" id="distract-value">–</div>
+            <div class="kpi-sub" id="distract-sub"></div>
+          </div>
+        </div>
+
         <div class="kpis">
           <div class="kpi"><div class="kpi-label">Work time</div><div class="kpi-value" id="k-work">–</div><div class="kpi-sub" id="k-work-sub"></div></div>
           <div class="kpi"><div class="kpi-label">Focus time</div><div class="kpi-value" id="k-focus">–</div><div class="kpi-sub" id="k-focus-sub"></div></div>
@@ -92,12 +117,12 @@
         <div class="kpis">
           <div class="kpi"><div class="kpi-label">Total work</div><div class="kpi-value" id="w-total">–</div></div>
           <div class="kpi"><div class="kpi-label">Daily average</div><div class="kpi-value" id="w-avg">–</div><div class="kpi-sub">on days you worked</div></div>
-          <div class="kpi"><div class="kpi-label">Focus time</div><div class="kpi-value" id="w-focus">–</div></div>
+          <div class="kpi"><div class="kpi-label">Focus time</div><div class="kpi-value" id="w-focus">–</div><div class="kpi-sub" id="w-focus-sub"></div></div>
           <div class="kpi"><div class="kpi-label">Productive share</div><div class="kpi-value" id="w-score">–</div></div>
         </div>
         <div class="card">
           <div class="card-head"><h2>Daily work time</h2>
-            <div class="legend"><span><i class="sw sw-productive"></i>Productive</span><span><i class="sw sw-other"></i>Other</span><span><i class="sw sw-focus"></i>Focus</span></div>
+            <div class="legend"><span><i class="sw sw-productive"></i>Productive</span><span><i class="sw sw-other"></i>Other</span><span><i class="sw sw-focus"></i>Focus</span><span id="week-goal-legend"><i class="goal-dash"></i>Focus goal</span></div>
           </div>
           <div class="week-chart" id="week-chart"></div>
         </div>
@@ -162,6 +187,10 @@
             <span><b>Record window titles</b><small>Shows which documents and pages you used. Titles can contain private information. On macOS this also needs Screen Recording permission.</small></span>
             <input type="checkbox" id="s-titles" class="switch">
           </label>
+          <label class="row">
+            <span><b>Recognize websites</b><small>Splits browser time into well-known sites such as YouTube, Facebook or GitHub, using the tab’s title. The title is only read in memory: Stint stores just the site name. On macOS this needs Screen Recording permission.</small></span>
+            <input type="checkbox" id="s-sites" class="switch">
+          </label>
           <label class="row col">
             <span><b>Never track these apps</b><small>One app name per line, exactly as shown in “Where your time went”.</small></span>
             <textarea id="s-excluded" rows="4" spellcheck="false"></textarea>
@@ -171,13 +200,42 @@
             <input type="checkbox" id="s-widget" class="switch">
           </label>
           <label class="row">
+            <span><b>Hide the widget during fullscreen</b><small>Steps out of the way while a video, game or slideshow fills the screen, and comes back when it ends.</small></span>
+            <input type="checkbox" id="s-widget-fs" class="switch">
+          </label>
+          <label class="row">
             <span><b>Launch at login</b><small>Starts minimized in the tray / menu bar.</small></span>
             <input type="checkbox" id="s-autostart" class="switch">
           </label>
 
+          <h2>Coaching</h2>
+          <label class="row">
+            <span><b>Daily focus goal</b><small>How much focused work you aim for each day. Hit it to build a streak; days you don’t work at all don’t break it.</small></span>
+            <select id="s-goal">
+              <option value="0">No goal</option><option value="60">1 hour</option><option value="90">1.5 hours</option>
+              <option value="120">2 hours</option><option value="150">2.5 hours</option><option value="180">3 hours</option>
+              <option value="240">4 hours</option><option value="300">5 hours</option><option value="360">6 hours</option>
+            </select>
+          </label>
+          <label class="row">
+            <span><b>Nudge me when I’m distracted</b><small>After this long on Entertainment or Social Media apps and sites, a small card asks whether it’s work. Say thanks and it checks again a minute later if you’re still there; say it’s work and it leaves that site alone for the rest of the day.</small></span>
+            <select id="s-nudge">
+              <option value="0">Never</option><option value="1">After 1 minute</option><option value="2">After 2 minutes</option>
+              <option value="3">After 3 minutes</option><option value="5">After 5 minutes</option><option value="10">After 10 minutes</option>
+              <option value="15">After 15 minutes</option>
+            </select>
+          </label>
+          <label class="row">
+            <span><b>Suggest a break</b><small>After working this long without a break, the widget turns amber and a card offers one. Never during a focus timer.</small></span>
+            <select id="s-break">
+              <option value="0">Never</option><option value="45">After 45 minutes</option><option value="60">After 1 hour</option>
+              <option value="75">After 75 minutes</option><option value="90">After 90 minutes</option><option value="120">After 2 hours</option>
+            </select>
+          </label>
+
           <h2>Focus detection</h2>
           <label class="row">
-            <span><b>Minimum session length</b><small>Productive work at least this long counts as a focus session.</small></span>
+            <span><b>Minimum session length</b><small>Productive work at least this long counts as a focus session. The session widget turns blue when you reach it.</small></span>
             <select id="s-focus-min">
               <option value="10">10 minutes</option><option value="15">15 minutes</option><option value="20">20 minutes</option>
               <option value="25">25 minutes</option><option value="30">30 minutes</option><option value="45">45 minutes</option><option value="60">60 minutes</option>

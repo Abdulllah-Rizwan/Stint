@@ -89,6 +89,8 @@ h2 { font-size: 14px; margin: 0; font-weight: 600; }
 .dot.on { background: var(--productive); box-shadow: 0 0 0 3px color-mix(in srgb, var(--productive) 25%, transparent); }
 .dot.paused { background: var(--distracting); }
 .dot.break { background: var(--break); }
+.dot.focus { background: var(--focus); box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 25%, transparent); }
+.dot.distracted { background: var(--distracting); box-shadow: 0 0 0 3px color-mix(in srgb, var(--distracting) 25%, transparent); }
 
 /* Content */
 .content { overflow-y: auto; padding: 24px 28px 40px; }
@@ -126,6 +128,16 @@ h2 { font-size: 14px; margin: 0; font-weight: 600; }
 .kpi-label { color: var(--muted); font-size: 12px; }
 .kpi-value { font-size: 26px; font-weight: 650; letter-spacing: -.02em; margin-top: 4px; font-variant-numeric: tabular-nums; }
 .kpi-sub { color: var(--muted); font-size: 12px; min-height: 1.2em; }
+
+/* Daily goal, streak and distractions */
+.goal-card { display: grid; grid-template-columns: auto repeat(3, minmax(0, 1fr)); align-items: center; gap: 8px 28px; padding: 16px 22px; }
+.goal-ring { position: relative; width: 76px; height: 76px; }
+.goal-ring .ring circle { stroke-width: 11; }
+.goal-pct { font-size: 15px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.goal-card.no-goal .goal-ring { opacity: .35; }
+.goal-block { min-width: 0; padding-left: 22px; border-left: 1px solid var(--line); }
+.goal-ring + .goal-block { padding-left: 0; border-left: 0; }
+.goal-value { font-size: 20px; font-weight: 650; letter-spacing: -.02em; margin-top: 2px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* Legend */
 .legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); flex-wrap: wrap; }
@@ -196,6 +208,10 @@ h2 { font-size: 14px; margin: 0; font-weight: 600; }
 .wbar.focusbar { width: 22%; max-width: 14px; }
 .wlabel { font-size: 12px; color: var(--muted); text-align: center; line-height: 1.3; }
 .wlabel b { color: var(--text); font-weight: 600; display: block; font-variant-numeric: tabular-nums; }
+.wbars { position: relative; }
+.goal-mark { position: absolute; left: -7px; right: -7px; height: 0; border-top: 2px dashed color-mix(in srgb, var(--focus) 55%, transparent); pointer-events: auto; }
+.goal-dash { display: inline-block; width: 14px; border-top: 2px dashed color-mix(in srgb, var(--focus) 55%, transparent); }
+.wday.hit .wlabel { color: var(--productive); font-weight: 600; }
 .wday.today .wlabel { color: var(--text); }
 
 /* Focus timer */
@@ -248,6 +264,8 @@ h2 { font-size: 14px; margin: 0; font-weight: 600; }
 @media (max-width: 980px) {
   .grid-2 { grid-template-columns: 1fr; }
   .kpis { grid-template-columns: repeat(2, 1fr); }
+  .goal-card { grid-template-columns: auto repeat(2, minmax(0, 1fr)); }
+  .goal-block:last-child { grid-column: 2 / -1; padding-left: 0; border-left: 0; }
   .focus-card { flex-direction: column; align-items: stretch; }
   .ring-wrap { margin: 0 auto; }
 }

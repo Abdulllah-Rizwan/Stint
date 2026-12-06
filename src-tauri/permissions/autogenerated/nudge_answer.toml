@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-nudge-answer"
+description = "Enables the nudge_answer command without any pre-configured scope."
+commands.allow = ["nudge_answer"]
+
+[[permission]]
+identifier = "deny-nudge-answer"
+description = "Denies the nudge_answer command without any pre-configured scope."
+commands.deny = ["nudge_answer"]
