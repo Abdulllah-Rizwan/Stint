@@ -42,7 +42,7 @@ body { display: grid; place-items: center; font-family: var(--font); }
   background: var(--face); color: var(--text);
   box-shadow: 0 1px 4px rgba(10, 14, 24, .28);
   cursor: pointer; outline: none;
-  transition: transform .12s ease;
+  transition: transform .12s ease, opacity .25s ease;
 }
 .orb:hover { transform: scale(1.05); }
 .orb:active { transform: scale(.97); }
@@ -80,3 +80,44 @@ body { display: grid; place-items: center; font-family: var(--font); }
 .orb[data-state="paused"] .orb-time,
 .orb[data-state="away"] .orb-time { color: var(--muted); }
 .orb-time.long { font-size: 11px; }
+
+/* Plain work: the ring fills toward focus in the color of the app in front. */
+.orb[data-state="work"][data-prod="neutral"] { --ring: var(--neutral); }
+.orb[data-state="work"] .orb-label { color: var(--ring); }
+
+/* In focus (detected automatically): blue, with a soft halo. */
+.orb[data-state="flow"] { --ring: var(--focus); box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 22%, transparent), 0 1px 4px rgba(10, 14, 24, .28); }
+.orb[data-state="flow"] .orb-label { color: var(--focus); }
+/* Drifting to a distraction mid-focus turns the ring red. */
+.orb[data-state="flow"][data-prod="distracting"] { --ring: var(--distracting); }
+.orb[data-state="flow"][data-prod="distracting"] .orb-label { color: var(--distracting); }
+
+/* Long session without a break: amber, breathing slowly. */
+.orb[data-state="rest"] { --ring: var(--break); animation: breathe 3.2s ease-in-out infinite; }
+.orb[data-state="rest"] .orb-label { color: var(--break); }
+
+/* A break that ran over. */
+.orb[data-state="break-over"] { animation: breathe 3.2s ease-in-out infinite; }
+
+/* The moment you slip into focus (kept within the 64px window). */
+.orb.arrived::after {
+  content: ""; position: absolute; inset: 0; border-radius: 50%;
+  border: 2px solid var(--focus); animation: ripple 1.1s ease-out forwards; pointer-events: none;
+}
+
+@keyframes breathe {
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ring) 0%, transparent), 0 1px 4px rgba(10, 14, 24, .28); }
+  50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--ring) 30%, transparent), 0 1px 4px rgba(10, 14, 24, .28); }
+}
+@keyframes ripple {
+  from { transform: scale(1); opacity: .9; }
+  to { transform: scale(1.12); opacity: 0; }
+}
+
+/* Out of the way while a fullscreen app is in front (the window also lets clicks through). */
+body.concealed .orb { opacity: 0; transform: scale(.85); pointer-events: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .orb, .ring-fg { transition: none; }
+  .orb[data-state="rest"], .orb[data-state="break-over"], .orb.arrived::after { animation: none; }
+}

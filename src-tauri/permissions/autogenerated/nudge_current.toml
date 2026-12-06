@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-nudge-current"
+description = "Enables the nudge_current command without any pre-configured scope."
+commands.allow = ["nudge_current"]
+
+[[permission]]
+identifier = "deny-nudge-current"
+description = "Denies the nudge_current command without any pre-configured scope."
+commands.deny = ["nudge_current"]

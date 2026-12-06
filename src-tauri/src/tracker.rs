@@ -1,8 +1,10 @@
 //! Background sampler: every few seconds, records which app is in the
 //! foreground, unless the user is idle, tracking is paused, or the app is excluded.
 //!
-//! Only the app name (and, if the user opts in, the window title) is read.
-//! No keystrokes, screenshots, clipboard, or URLs are ever collected.
+//! What is stored: the app name, and for browsers the name of a well-known
+//! site recognized from the window title (see `sites.rs`; on by default). The
+//! title itself is stored only if the user opts in. No keystrokes, screenshots,
+//! clipboard, or URLs are ever collected.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
@@ -12,8 +14,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use rusqlite::Connection;
 use serde::Serialize;
 
-use crate::db;
 use crate::settings::{clean_text, Settings, MAX_APP_NAME_LEN};
+use crate::{db, sites};
 
 pub const POLL_SECS: i64 = 5;
 /// If two ticks are further apart than this, the machine slept; don't bridge the gap.
@@ -142,6 +144,14 @@ impl Shared {
             close_at(db, &mut st, None);
             return;
         };
+        // Time in a browser goes to the site when it's a well-known one.
+        // (An excluded browser stays excluded, whatever site it shows.)
+        let site = if settings.detect_sites && !settings.is_excluded(&app) {
+            sites::detect(&app, &raw_title)
+        } else {
+            None
+        };
+        let app = site.map_or(app, str::to_string);
         if settings.is_excluded(&app) {
             close_at(db, &mut st, None);
             return;
@@ -208,7 +218,8 @@ fn write_span(db: &Mutex<Connection>, span: &mut Span) {
     }
 }
 
-fn idle_secs() -> i64 {
+/// Seconds since the last keyboard or mouse input.
+pub fn idle_secs() -> i64 {
     user_idle::UserIdle::get_time()
         .map(|u| u.as_seconds() as i64)
         .unwrap_or(0)

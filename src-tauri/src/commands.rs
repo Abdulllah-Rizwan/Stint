@@ -3,16 +3,17 @@
 
 use std::path::PathBuf;
 
-use serde::Serialize;
 use tauri::{AppHandle, Manager, State, WebviewWindow};
 use tauri_plugin_autostart::ManagerExt;
 
-use crate::categories::{self, Category, Productivity};
+use crate::categories::{self, Category};
+use crate::coach::{Answer, Nudge};
 use crate::db::{self, Break, ManualSession};
 use crate::settings::{clean_text, Settings, MAX_APP_NAME_LEN};
+use crate::status::{self, Status};
 use crate::summary::{self, Categorizer, IntervalTotal, Summary};
-use crate::tracker::{unix_now, Current};
-use crate::{control, export, lock, widget, AppState};
+use crate::tracker::unix_now;
+use crate::{control, export, lock, nudge, widget, AppState};
 
 type CmdResult<T> = Result<T, String>;
 
@@ -91,72 +92,9 @@ pub fn get_interval_totals(
         .collect())
 }
 
-/// How far back to look for the start of the current work session.
-const SESSION_LOOKBACK_SECS: i64 = 86_400;
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Status {
-    paused: bool,
-    current: Option<Current>,
-    current_category: Option<String>,
-    current_productivity: Option<Productivity>,
-    active_focus: Option<ManualSession>,
-    active_break: Option<Break>,
-    /// Start of the work session still going on: activity with no gap longer
-    /// than the allowed interruption. `None` while away, paused or on a break.
-    session_start: Option<i64>,
-    now: i64,
-}
-
 #[tauri::command]
 pub fn get_status(state: State<'_, AppState>) -> CmdResult<Status> {
-    let now = unix_now();
-    let paused = state
-        .tracker
-        .paused
-        .load(std::sync::atomic::Ordering::SeqCst);
-    // Read the tracker before locking the database: the tracker locks them in that order.
-    let current = state.tracker.current();
-    let gap = i64::from(state.tracker.settings().focus_break_tolerance_minutes) * 60;
-
-    let conn = lock(&state.db);
-    let active_focus = db::active_focus(&conn).map_err(err)?;
-    let active_break = db::active_break(&conn).map_err(err)?;
-    let (current_category, current_productivity) = match &current {
-        Some(c) => {
-            let overrides = db::category_overrides(&conn).map_err(err)?;
-            let category = Categorizer::new(&overrides).category(&c.app);
-            let productivity = categories::productivity_of(&category);
-            (Some(category), Some(productivity))
-        }
-        None => (None, None),
-    };
-    let session_start = if paused || active_break.is_some() {
-        None
-    } else {
-        let floor = db::last_break_end(&conn)
-            .map_err(err)?
-            .map_or(now - SESSION_LOOKBACK_SECS, |b| {
-                b.max(now - SESSION_LOOKBACK_SECS)
-            });
-        let spans = db::spans_since_desc(&conn, floor).map_err(err)?;
-        // The open span may not be on disk yet; it runs until now.
-        let live = current.as_ref().map(|c| (c.since, now));
-        summary::session_start(live.into_iter().chain(spans), now, gap, floor)
-    };
-    drop(conn);
-
-    Ok(Status {
-        paused,
-        current,
-        current_category,
-        current_productivity,
-        active_focus,
-        active_break,
-        session_start,
-        now,
-    })
+    status::compute(&state)
 }
 
 #[tauri::command]
@@ -190,6 +128,40 @@ fn require_widget(window: &WebviewWindow) -> CmdResult<()> {
     } else {
         Err("Only available in the session widget".into())
     }
+}
+
+fn require_nudge(window: &WebviewWindow) -> CmdResult<()> {
+    if window.label() == nudge::LABEL {
+        Ok(())
+    } else {
+        Err("Only available in the nudge card".into())
+    }
+}
+
+/// What the nudge card should show right now (it asks when it loads).
+#[tauri::command]
+pub fn nudge_current(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+) -> CmdResult<Option<Nudge>> {
+    require_nudge(&window)?;
+    Ok(lock(&state.coach).showing().cloned())
+}
+
+/// A button on the nudge card was clicked. `until` is when "Yes, it's work"
+/// stops applying; the coach checks it and falls back to a few hours.
+#[tauri::command]
+pub fn nudge_answer(
+    app: AppHandle,
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    answer: Answer,
+    until: Option<i64>,
+) -> CmdResult<()> {
+    require_nudge(&window)?;
+    let effects = lock(&state.coach).answer(answer, unix_now(), until);
+    nudge::apply(&app, effects);
+    Ok(())
 }
 
 /// Open the session menu at the cursor (called when the widget is clicked).

@@ -123,8 +123,13 @@ const state = {
   weekStart: startOfWeek(new Date()),
   categories: [],
   status: null,
+  settings: null,
   focusTarget: 50,
+  streak: null, // { key, days } for days before today
 };
+
+/** How many past days to look at for the streak. */
+const STREAK_DAYS = 120;
 
 // ---------- rendering pieces ----------
 
@@ -285,6 +290,77 @@ function renderTimeline(summary, dayStart) {
   });
 }
 
+// ---------- goal & streak ----------
+
+const goalSecs = () => (state.settings ? state.settings.dailyFocusGoalMinutes * 60 : 0);
+
+/**
+ * Consecutive days before today that met the focus goal. Days without any
+ * activity are rest days: they don't count, but they don't break the streak.
+ * Cached per day and goal, so it's computed once a day.
+ */
+async function pastStreak() {
+  const goal = goalSecs();
+  const today = startOfDay(new Date());
+  const key = `${toUnix(today)}:${goal}`;
+  if (state.streak && state.streak.key === key) return state.streak.days;
+  const bounds = [];
+  for (let i = STREAK_DAYS; i >= 0; i--) bounds.push(toUnix(addDays(today, -i)));
+  const days = await call('get_interval_totals', { boundaries: bounds });
+  let n = 0;
+  for (let i = days.length - 1; i >= 0; i--) {
+    if (days[i].totalSecs === 0) continue;
+    if (days[i].focusSecs >= goal) n++;
+    else break;
+  }
+  state.streak = { key, days: n };
+  return n;
+}
+
+const RING_LEN = 326.73; // 2πr for r = 52 (focus timer and goal rings)
+
+async function renderGoal(s, isToday) {
+  const goal = goalSecs();
+  const ring = $('goal-fg');
+  const done = goal > 0 && s.focusSecs >= goal;
+  const share = goal > 0 ? Math.min(1, s.focusSecs / goal) : 0;
+  ring.style.strokeDashoffset = String(RING_LEN * (1 - share));
+  ring.classList.toggle('done', done);
+  $('goal-card').classList.toggle('no-goal', goal === 0);
+  $('goal-pct').textContent = goal > 0 ? `${Math.floor(share * 100)}%` : '–';
+
+  if (goal === 0) {
+    $('goal-value').textContent = fmtDur(s.focusSecs);
+    $('goal-sub').textContent = 'No goal set · choose one in Settings';
+  } else {
+    $('goal-value').textContent = `${fmtDur(s.focusSecs)} / ${fmtDur(goal)}`;
+    $('goal-sub').textContent = done
+      ? 'Goal reached. Well done!'
+      : isToday ? `${fmtDur(goal - s.focusSecs)} of focus to go` : 'Goal not reached';
+  }
+
+  // Streak (only meaningful for today).
+  if (goal === 0 || !isToday) {
+    $('streak-value').textContent = '–';
+    $('streak-sub').textContent = goal === 0 ? 'Set a goal to start one' : 'Shown for today';
+  } else {
+    const past = await pastStreak();
+    const total = past + (done ? 1 : 0);
+    const capped = past >= STREAK_DAYS;
+    $('streak-value').textContent = `${total}${capped ? '+' : ''} ${total === 1 ? 'day' : 'days'}`;
+    $('streak-sub').textContent = done
+      ? (past ? 'Today counts. Keep it going!' : 'Day one. Come back tomorrow!')
+      : (past ? `Reach today’s goal to make it ${past + 1}` : 'Reach today’s goal to start one');
+  }
+
+  // Distractions.
+  const top = s.apps.filter((a) => a.productivity === 'distracting').sort((a, b) => b.secs - a.secs)[0];
+  $('distract-value').textContent = fmtDur(s.distractingSecs);
+  $('distract-sub').textContent = top
+    ? `Most on ${top.app} (${fmtDur(top.secs)})`
+    : (s.totalSecs ? 'None. Nice!' : '');
+}
+
 // ---------- views ----------
 
 async function renderToday() {
@@ -309,6 +385,7 @@ async function renderToday() {
   $('k-score').textContent = s.totalSecs ? `${pct(s.productiveSecs, s.totalSecs)}%` : '–';
   $('k-score-sub').textContent = s.totalSecs ? `${fmtDur(s.distractingSecs)} distracting · ${s.contextSwitches} app switches` : '';
 
+  await renderGoal(s, isToday);
   renderTimeline(s, state.day);
   renderApps($('apps'), s.apps, s.totalSecs);
   renderCategories($('cat-bar'), $('cat-list'), s.categories, s.totalSecs);
@@ -338,9 +415,17 @@ async function renderWeek() {
   $('w-focus').textContent = fmtDur(focus);
   $('w-score').textContent = total ? `${pct(productive, total)}%` : '–';
 
+  const goal = goalSecs();
+  const workDays = days.filter((d) => d.totalSecs > 0);
+  const met = workDays.filter((d) => goal > 0 && d.focusSecs >= goal).length;
+  $('w-focus-sub').textContent = goal > 0 && workDays.length
+    ? `Goal met on ${met} of ${workDays.length} work day${workDays.length === 1 ? '' : 's'}`
+    : '';
+  $('week-goal-legend').classList.toggle('hidden', goal === 0);
+
   const chart = $('week-chart');
   clear(chart);
-  const max = Math.max(3600, ...days.map((d) => d.totalSecs));
+  const max = Math.max(3600, goal, ...days.map((d) => d.totalSecs));
   const today = new Date();
   days.forEach((d, i) => {
     const date = addDays(start, i);
@@ -351,9 +436,12 @@ async function renderWeek() {
       bar.append(el('i', { style: { height: `${pct(other, d.totalSecs)}%`, background: 'var(--other)' } }));
     }
     const fbar = el('div', { class: 'wbar focusbar', title: `${fmtDur(d.focusSecs)} focus`, style: { height: `${(d.focusSecs / max) * 100}%`, background: 'var(--focus)' } });
-    const col = el('div', { class: `wday${isSameDay(date, today) ? ' today' : ''}` },
-      el('div', { class: 'wbars' }, bar, fbar),
-      el('div', { class: 'wlabel' }, el('b', { text: d.totalSecs ? fmtDur(d.totalSecs) : '–' }), shortDayFmt.format(date)),
+    const hit = goal > 0 && d.focusSecs >= goal;
+    // Each column draws its piece of the dashed goal line, at the same height.
+    const mark = goal > 0 ? el('i', { class: 'goal-mark', title: `Focus goal: ${fmtDur(goal)}`, style: { bottom: `${(goal / max) * 100}%` } }) : null;
+    const col = el('div', { class: `wday${isSameDay(date, today) ? ' today' : ''}${hit ? ' hit' : ''}`, title: hit ? 'Focus goal reached' : '' },
+      el('div', { class: 'wbars' }, bar, fbar, mark),
+      el('div', { class: 'wlabel' }, el('b', { text: d.totalSecs ? fmtDur(d.totalSecs) : '–' }), `${shortDayFmt.format(date)}${hit ? ' ✓' : ''}`),
     );
     col.addEventListener('click', () => { state.day = date; switchView('today'); });
     col.style.cursor = 'pointer';
@@ -364,7 +452,6 @@ async function renderWeek() {
   renderCategories($('week-cat-bar'), $('week-cat-list'), s.categories, s.totalSecs);
 }
 
-const RING_LEN = 326.73;
 function renderFocusTimer() {
   const f = state.status && state.status.activeFocus;
   $('focus-setup').classList.toggle('hidden', !!f);
@@ -396,6 +483,7 @@ async function renderFocusHistory() {
 
 async function renderSettings() {
   const [s, autostart] = await Promise.all([call('get_settings'), call('get_autostart')]);
+  state.settings = s;
   setSelect($('s-idle'), s.idleThresholdSecs);
   $('s-titles').checked = s.captureTitles;
   $('s-excluded').value = s.excludedApps.join('\n');
@@ -403,6 +491,11 @@ async function renderSettings() {
   setSelect($('s-focus-tol'), s.focusBreakToleranceMinutes);
   setSelect($('s-retention'), s.retentionDays);
   $('s-widget').checked = s.showWidget;
+  $('s-widget-fs').checked = s.hideWidgetInFullscreen;
+  $('s-sites').checked = s.detectSites;
+  setSelect($('s-goal'), s.dailyFocusGoalMinutes);
+  setSelect($('s-nudge'), s.distractionNudgeMinutes);
+  setSelect($('s-break'), s.breakReminderMinutes);
   $('s-autostart').checked = autostart;
   $('settings-msg').textContent = '';
 }
@@ -438,12 +531,14 @@ async function refreshStatus() {
     $('status-text').textContent = 'Paused';
     $('status-sub').textContent = 'Nothing is being recorded';
   } else if (st.current) {
-    dot.classList.add('on');
+    const distracted = st.currentProductivity === 'distracting';
+    dot.classList.add(distracted ? 'distracted' : st.inFocus ? 'focus' : 'on');
     $('status-text').textContent = st.current.app;
-    const inApp = `${fmtDur(st.now - st.current.since)} in this app`;
-    $('status-sub').textContent = st.sessionStart != null
-      ? `Session ${fmtDur(st.now - st.sessionStart)} · ${inApp}`
-      : inApp;
+    const parts = [];
+    if (st.inFocus && st.focusRun) parts.push(`In focus ${fmtDur(st.now - st.focusRun.start)}`);
+    else if (st.sessionStart != null) parts.push(`Session ${fmtDur(st.now - st.sessionStart)}`);
+    parts.push(`${fmtDur(st.now - st.current.since)} here`);
+    $('status-sub').textContent = parts.join(' · ');
   } else {
     $('status-text').textContent = 'Away';
     $('status-sub').textContent = 'Waiting for activity';
@@ -534,8 +629,13 @@ function wire() {
       focusBreakToleranceMinutes: Number($('s-focus-tol').value),
       retentionDays: Number($('s-retention').value),
       showWidget: $('s-widget').checked,
+      hideWidgetInFullscreen: $('s-widget-fs').checked,
+      detectSites: $('s-sites').checked,
+      dailyFocusGoalMinutes: Number($('s-goal').value),
+      distractionNudgeMinutes: Number($('s-nudge').value),
+      breakReminderMinutes: Number($('s-break').value),
     };
-    await call('save_settings', { settings });
+    state.settings = await call('save_settings', { settings });
     await call('set_autostart', { enabled: $('s-autostart').checked }).catch(() => {});
     $('settings-msg').textContent = 'Saved';
     toast('Settings saved');
@@ -566,7 +666,7 @@ function wire() {
 async function main() {
   renderLegend();
   wire();
-  state.categories = await call('list_categories');
+  [state.categories, state.settings] = await Promise.all([call('list_categories'), call('get_settings')]);
   await refreshStatus();
   await refresh();
 

@@ -22,11 +22,14 @@ Everything stays on your computer. Stint has no account, no cloud, no telemetry,
 | | |
 |---|---|
 | ⏱ **Automatic tracking** | Samples the foreground app every 5 seconds. Away time (no keyboard or mouse input) is excluded. |
-| 🎯 **Focus sessions** | Auto-detected stretches of productive work (default: 25+ min, with interruptions under 5 min tolerated), plus a manual focus timer. |
-| ⭕ **Session widget** | A small always-on-top circle shows how long your current session has been running: a focus countdown, a break countdown, or plain work time. Click it to start or end focus sessions and breaks, or to pause tracking. Drag it anywhere. |
+| 🎯 **Focus sessions** | Auto-detected stretches of productive work (default: 15+ min, with interruptions under 5 min tolerated), plus a manual focus timer. |
+| ⭕ **Session widget** | A small always-on-top circle shows your current session. While you work, its ring fills toward focus; once you're focused it turns blue on its own, and after a long stretch it turns amber to suggest a break. It also shows focus and break countdowns. Click it to start or end focus sessions and breaks, or to pause tracking. Drag it anywhere. It steps aside while a video, game or slideshow is fullscreen. |
+| 🧭 **Nudges** | After a few minutes on a distracting app or site, a small card asks whether it's work. **Thanks for the nudge** sends you back (and it checks again a minute later if you stay); **Yes, it's work** leaves that site alone for the day. Cards also suggest breaks, mark the end of a focus timer, and welcome you back from a break. |
+| 🔥 **Daily goal & streak** | Set a daily focus goal and keep a streak going. Days you don't work at all don't break it. |
+| 🌐 **Websites** | Browser time is split into well-known sites (YouTube, Facebook, GitHub, Google Docs, ...), recognized from the tab title in memory. Only the site name is stored. |
 | 🗂 **Categories** | Apps are categorized automatically (Coding, Design, Writing, Meetings, Communication, Browsing, Entertainment…). Fix any app with one click. |
 | 📊 **Day & week views** | Timeline, hourly chart, top apps, category split, context-switch count. |
-| 🔒 **Private by default** | Only app names are recorded. Window titles are opt-in. Excluded-apps list, pause button, auto-delete, export, and one-click erase. |
+| 🔒 **Private by default** | Only app names (and the names of well-known sites) are recorded. Window titles are opt-in. Excluded-apps list, pause button, auto-delete, export, and one-click erase. |
 | 🪶 **Lightweight** | Built with Tauri and Rust on the OS webview (no bundled Chromium): ~3 MB installer, ~7 MB app, about 2% of one CPU core while tracking. |
 
 ## Install
@@ -56,7 +59,7 @@ The **session widget** (the timer circle) can be hidden from its own menu and br
 
 ### Platform notes
 
-- **macOS:** app names need no special permission. If you turn on **Record window titles**, macOS asks for **Screen Recording** permission, because that's how macOS gates reading other apps' window titles. Stint never captures screen contents.
+- **macOS:** app names need no special permission. Recognizing websites and **Record window titles** both need window titles, which macOS gates behind **Screen Recording** permission. Without it, Stint still tracks apps but sees your browser as one app. Stint never captures screen contents.
 - **Windows:** no permissions needed.
 - **Linux:** X11 sessions are supported. Wayland compositors generally don't let apps see the focused window, so tracking may not work there.
 
@@ -64,10 +67,11 @@ The **session widget** (the timer circle) can be hidden from its own menu and br
 
 1. Every 5 s, Stint asks the OS which app is in front and how long since the last keyboard or mouse input.
 2. If you've been idle longer than the **Away after** threshold (default 5 min), the current span is closed at the moment input stopped. Away time is never counted.
-3. Consecutive samples of the same app are merged into one span and written to a local SQLite database.
-4. If the computer sleeps, the gap is detected and not counted.
-5. The **current session** shown in the sidebar and the session widget is the run of activity up to now in which no gap exceeds the allowed interruption. A break always starts a new one. **Breaks** pause tracking until you end them.
-6. **Work time** is the sum of all spans. **Focus sessions** are runs of *productive*-category spans where no gap or non-productive interruption exceeds the allowed interruption, and that last at least the minimum session length.
+3. In a browser, the window title is checked (in memory) against a fixed list of well-known sites, and the time is recorded under the site's name instead, such as "YouTube".
+4. Consecutive samples of the same app are merged into one span and written to a local SQLite database.
+5. If the computer sleeps, the gap is detected and not counted.
+6. The **current session** shown in the sidebar and the session widget is the run of activity up to now in which no gap exceeds the allowed interruption. A break always starts a new one. **Breaks** pause tracking until you end them, or until you're back at the keyboard after the break's time is up.
+7. **Work time** is the sum of all spans. **Focus sessions** are runs of *productive*-category spans where no gap or non-productive interruption exceeds the allowed interruption, and that last at least the minimum session length. The session widget uses the same rule live: it turns blue the moment the current stretch qualifies.
 
 Productivity per category is fixed: Coding, Design, Writing, Research, and Meetings are *productive*. Communication, Browsing, Utilities, and Other are *neutral*. Entertainment and Social Media are *distracting*. If you do real work in a browser, reassign it to *Research*.
 
@@ -104,6 +108,11 @@ src-tauri/
   src/commands.rs    IPC commands exposed to the UI (all inputs validated)
   src/control.rs     pause, focus and break actions shared by the UI, tray and widget
   src/widget.rs      the floating session widget window and its menu
+  src/status.rs      live state: current app, session, focus run, breaks
+  src/coach.rs       when to nudge (distractions, breaks, timers), as pure logic
+  src/nudge.rs       the nudge card window, and the watcher that drives it
+  src/fullscreen.rs  detects fullscreen apps so the widget can step aside
+  src/sites.rs       recognizes well-known websites from browser titles
   src/export.rs      CSV / JSON export
   capabilities/      Tauri permissions: the UI may call only Stint's own commands
   tauri.conf.json    window, strict CSP, bundling

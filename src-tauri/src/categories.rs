@@ -203,6 +203,7 @@ const RULES: &[(&str, &[&str])] = &[
         "Entertainment",
         &[
             "spotify",
+            "youtube",
             "music",
             "netflix",
             "vlc",
@@ -248,8 +249,17 @@ const RULES: &[(&str, &[&str])] = &[
     ),
 ];
 
-/// Best-effort guess of a category from the app name.
+/// Whether the app is a web browser (by name, ignoring the user's overrides).
+pub fn is_browser(app: &str) -> bool {
+    guess(app) == "Browsing"
+}
+
+/// Best-effort guess of a category from the app name, or from the site name
+/// for time in a browser that was recognized as a known website.
 pub fn guess(app: &str) -> &'static str {
+    if let Some(c) = crate::sites::category_of(app) {
+        return c;
+    }
     let lower = app.to_lowercase();
     // Whole-word match for short keywords (avoids "tv" matching "atvd"),
     // substring match for longer ones.
@@ -288,6 +298,13 @@ mod tests {
         assert_eq!(guess("Mail"), "Communication");
         assert_eq!(guess("Gmailer"), "Other");
         assert_eq!(guess("XTerm"), "Coding");
+        assert_eq!(guess("YouTube Music"), "Entertainment");
+        // Sites recognized in a browser are stored under the site's name.
+        assert_eq!(guess("YouTube"), "Entertainment");
+        assert_eq!(guess("GitHub"), "Coding");
+        assert!(is_browser("Google Chrome"));
+        assert!(is_browser("Mozilla Firefox"));
+        assert!(!is_browser("Code"));
     }
 
     #[test]

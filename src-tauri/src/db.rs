@@ -149,13 +149,13 @@ pub fn activity_in_range(conn: &Connection, from: i64, to: i64) -> DbResult<Vec<
     rows.collect()
 }
 
-/// `(start, end)` of activity ending after `since`, newest start first.
-pub fn spans_since_desc(conn: &Connection, since: i64) -> DbResult<Vec<(i64, i64)>> {
+/// `(start, end, app)` of activity ending after `since`, newest start first.
+pub fn spans_since_desc(conn: &Connection, since: i64) -> DbResult<Vec<(i64, i64, String)>> {
     let mut stmt = conn.prepare_cached(
-        "SELECT start_ts, end_ts FROM activity WHERE end_ts > ?1
+        "SELECT start_ts, end_ts, app FROM activity WHERE end_ts > ?1
          ORDER BY start_ts DESC, id DESC",
     )?;
-    let rows = stmt.query_map(params![since], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    let rows = stmt.query_map(params![since], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
     rows.collect()
 }
 
@@ -451,7 +451,7 @@ mod tests {
         insert_activity(&c, 160, 200, "B", None).unwrap();
         assert_eq!(
             spans_since_desc(&c, 60).unwrap(),
-            vec![(160, 200), (100, 150)]
+            vec![(160, 200, "B".to_string()), (100, 150, "A".to_string())]
         );
     }
 

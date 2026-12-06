@@ -69,24 +69,80 @@ function view(st, t) {
   if (st.paused) {
     return { state: 'paused', time: '–', label: 'Paused', progress: 0, tip: 'Tracking is paused' };
   }
-  if (st.sessionStart != null) {
-    const elapsed = t - st.sessionStart;
-    const app = st.current ? ` · now in ${st.current.app}` : '';
-    return {
-      state: 'work',
-      time: fmt(elapsed),
-      label: 'Session',
-      // The ring fills once an hour, like a clock's minute hand.
-      progress: (elapsed % 3600) / 3600,
-      tip: `Working for ${fmt(elapsed)}${app}`,
-    };
-  }
+  if (st.sessionStart != null) return workView(st, t);
   return { state: 'away', time: '–', label: 'Away', progress: 0, tip: 'Waiting for activity' };
 }
 
+/** `12m`, `1h 05m`: for tooltips. */
+function dur(secs) {
+  secs = Math.max(0, Math.round(secs));
+  const h = Math.floor(secs / 3600);
+  const m = Math.floor((secs % 3600) / 60);
+  return h > 0 ? `${h}h ${String(m).padStart(2, '0')}m` : `${m}m`;
+}
+
+/**
+ * Plain work, without a timer. The ring tells you where you are:
+ * - warming up: it fills as productive work builds toward the focus threshold,
+ *   colored by how productive the app in front is;
+ * - in focus (Rize-style, automatic): it turns blue and fills toward the
+ *   suggested break;
+ * - break due: it turns amber.
+ */
+function workView(st, t) {
+  const elapsed = t - st.sessionStart;
+  const app = st.current ? st.current.app : null;
+  const run = st.focusRun;
+  // The run grows with the clock while you keep working productively.
+  const runEnd = run ? (st.currentProductivity === 'productive' ? t : run.end) : 0;
+  const runSecs = run ? Math.max(0, runEnd - run.start) : 0;
+  const focusing = runSecs >= st.focusAfterSecs;
+  const breakAfter = st.breakAfterSecs;
+  const inApp = app ? `\nNow: ${app}` : '';
+
+  if (breakAfter > 0 && elapsed >= breakAfter) {
+    return {
+      state: 'rest',
+      time: fmt(elapsed),
+      label: 'Break?',
+      progress: 1,
+      tip: `${dur(elapsed)} without a break. A short one keeps your focus sharp.${inApp}`,
+    };
+  }
+  if (focusing) {
+    return {
+      state: 'flow',
+      time: fmt(elapsed),
+      label: 'Focus',
+      progress: breakAfter > 0 ? elapsed / breakAfter : (elapsed % 3600) / 3600,
+      tip: `In focus for ${dur(runSecs)} · session ${dur(elapsed)}${inApp}`,
+    };
+  }
+  const toGo = st.focusAfterSecs - runSecs;
+  return {
+    state: 'work',
+    time: fmt(elapsed),
+    label: 'Work',
+    progress: runSecs / st.focusAfterSecs,
+    tip: st.currentProductivity === 'productive'
+      ? `Working for ${dur(elapsed)} · focus in ${dur(toGo)}${inApp}`
+      : `Working for ${dur(elapsed)}${inApp}`,
+  };
+}
+
+let lastState = null;
+
 function render() {
   if (!status) return;
+  document.body.classList.toggle('concealed', !!status.fullscreen);
   const v = view(status, now());
+  // A little ripple when you slip into focus.
+  if (lastState === 'work' && v.state === 'flow') {
+    orb.classList.remove('arrived');
+    void orb.offsetWidth; // restart the animation
+    orb.classList.add('arrived');
+  }
+  lastState = v.state;
   orb.dataset.state = v.state;
   orb.dataset.prod = status.currentProductivity || '';
   timeEl.textContent = v.time;

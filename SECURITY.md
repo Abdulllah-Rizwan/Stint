@@ -12,6 +12,7 @@ Please **do not open a public issue** for security problems. Use GitHub's **priv
 |---|---|
 | Name of the foreground app | Yes |
 | Start/end time of each period of use | Yes |
+| Name of a well-known website open in your browser (from a fixed list of about 30 sites, such as YouTube or GitHub) | Yes, unless you turn off "Recognize websites". Stint reads the browser's window title in memory to recognize the site and stores only the site's name |
 | Window titles | **Only if you turn on "Record window titles"** (off by default) |
 | Keystrokes, clipboard, screenshots, screen contents, URLs, file contents | **Never** |
 | Anything sent over the network | **Never.** Stint makes no network requests and has no telemetry or update pings. |
@@ -39,7 +40,7 @@ Idle time is measured only as "seconds since last input", a single number the OS
 - Devtools are disabled in release builds (Tauri default).
 
 **IPC boundary**
-- Tauri v2 capabilities: the window may call **only** Stint's 15 declared commands (`src-tauri/capabilities/main.json`). No filesystem, shell, HTTP, dialog, or other plugin APIs are exposed to JavaScript.
+- Tauri v2 capabilities: each window may call **only** the commands granted to it in `src-tauri/capabilities/`: the main window gets Stint's data and settings commands, while the session widget and the nudge card get only the few commands they need. No filesystem, shell, HTTP, dialog, or other plugin APIs are exposed to JavaScript.
 - Every command validates its arguments (ranges, enum values, string lengths, control characters) and treats the UI as untrusted.
 - Export writes only to a fixed, app-chosen path in your Downloads folder, using `create_new` (never overwrites).
 

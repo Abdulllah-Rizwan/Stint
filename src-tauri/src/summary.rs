@@ -338,6 +338,33 @@ pub fn session_start(
     start
 }
 
+/// The stretch of productive work still going on at `now`, as `(start, end)`:
+/// productive spans chained the same way [`detect_focus`] chains them, where no
+/// gap (idle or non-productive time) is longer than `gap`. `end` is when the
+/// latest productive span ended. `None` if that was more than `gap` ago.
+///
+/// `spans` are `(start, end, productive)`, newest start first.
+pub fn focus_run(
+    spans: impl IntoIterator<Item = (i64, i64, bool)>,
+    now: i64,
+    gap: i64,
+    floor: i64,
+) -> Option<(i64, i64)> {
+    let mut run: Option<(i64, i64)> = None;
+    for (s, e, productive) in spans {
+        let (s, e) = (s.max(floor), e.min(now));
+        if !productive || e < s {
+            continue;
+        }
+        let edge = run.map_or(now, |r| r.0);
+        if edge - e > gap {
+            break;
+        }
+        run = Some(run.map_or((s, e), |(rs, re)| (rs.min(s), re.max(e))));
+    }
+    run
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -355,7 +382,7 @@ mod tests {
     fn totals_and_focus() {
         let overrides = HashMap::new();
         let cats = Categorizer::new(&overrides);
-        let settings = Settings::default(); // 25 min focus, 5 min tolerance
+        let settings = Settings::default(); // 15 min focus, 5 min tolerance
         let m = 60;
         let rows = vec![
             row(0, 20 * m, "Code"),
@@ -427,6 +454,33 @@ mod tests {
             Some(50 * m)
         );
         assert_eq!(session_start(Vec::new(), 60 * m, 5 * m, 0), None);
+    }
+
+    #[test]
+    fn focus_run_tolerates_short_interruptions() {
+        let m = 60;
+        let now = 60 * m;
+        // Newest first: coding now, 4 min of YouTube before it, coding before that.
+        let spans = [
+            (40 * m, 60 * m, true),
+            (36 * m, 40 * m, false),
+            (20 * m, 36 * m, true),
+            (0, 10 * m, true), // 10 min gap before the run: not part of it
+        ];
+        assert_eq!(focus_run(spans, now, 5 * m, 0), Some((20 * m, 60 * m)));
+        // The floor (end of the last break) cuts the run.
+        assert_eq!(focus_run(spans, now, 5 * m, 30 * m), Some((30 * m, 60 * m)));
+    }
+
+    #[test]
+    fn focus_run_ends_after_a_long_distraction() {
+        let m = 60;
+        // Productive until minute 50, then YouTube until now (minute 60).
+        let spans = [(50 * m, 60 * m, false), (20 * m, 50 * m, true)];
+        assert_eq!(focus_run(spans, 60 * m, 5 * m, 0), None);
+        // Three minutes in, the run is still alive and ends where coding stopped.
+        assert_eq!(focus_run(spans, 53 * m, 5 * m, 0), Some((20 * m, 50 * m)));
+        assert_eq!(focus_run(Vec::new(), 60 * m, 5 * m, 0), None);
     }
 
     #[test]

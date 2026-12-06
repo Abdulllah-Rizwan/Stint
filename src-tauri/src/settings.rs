@@ -18,6 +18,17 @@ pub struct Settings {
     pub retention_days: u32,
     /// Show the floating session widget (the always-on-top timer circle).
     pub show_widget: bool,
+    /// Fade the widget out while a fullscreen app (a video, game or slideshow) is in front.
+    pub hide_widget_in_fullscreen: bool,
+    /// Recognize well-known sites (YouTube, GitHub, ...) from browser window
+    /// titles. Titles are read in memory only; just the site name is stored.
+    pub detect_sites: bool,
+    /// Minutes on distracting apps and sites before a nudge asks whether it's work. 0 turns nudges off.
+    pub distraction_nudge_minutes: u32,
+    /// Suggest a break after working this many minutes without one. 0 turns it off.
+    pub break_reminder_minutes: u32,
+    /// Daily focus time goal, in minutes. 0 means no goal.
+    pub daily_focus_goal_minutes: u32,
 }
 
 impl Default for Settings {
@@ -31,10 +42,16 @@ impl Default for Settings {
                 "ScreenSaverEngine".into(),
                 "LockApp".into(),
             ],
-            focus_min_minutes: 25,
+            // Roughly how long it takes to settle into deep work.
+            focus_min_minutes: 15,
             focus_break_tolerance_minutes: 5,
             retention_days: 0,
             show_widget: true,
+            hide_widget_in_fullscreen: true,
+            detect_sites: true,
+            distraction_nudge_minutes: 3,
+            break_reminder_minutes: 90,
+            daily_focus_goal_minutes: 180,
         }
     }
 }
@@ -53,6 +70,15 @@ impl Settings {
         }
         if !(1..=30).contains(&self.focus_break_tolerance_minutes) {
             return Err("Break tolerance must be between 1 and 30 minutes".into());
+        }
+        if self.distraction_nudge_minutes > 60 {
+            return Err("Distraction nudges must come within 60 minutes".into());
+        }
+        if self.break_reminder_minutes != 0 && !(15..=240).contains(&self.break_reminder_minutes) {
+            return Err("Break reminders must be between 15 and 240 minutes".into());
+        }
+        if self.daily_focus_goal_minutes > 720 {
+            return Err("The daily focus goal must be at most 12 hours".into());
         }
         if self.retention_days > 3650 {
             return Err("Retention must be at most 3650 days".into());
@@ -108,6 +134,35 @@ mod tests {
         let s: Settings = serde_json::from_str(r#"{"captureTitles":true}"#).unwrap();
         assert!(s.show_widget);
         assert!(s.capture_titles);
+    }
+
+    #[test]
+    fn settings_saved_before_coaching_existed_get_defaults() {
+        let s: Settings =
+            serde_json::from_str(r#"{"focusMinMinutes":25,"showWidget":false}"#).unwrap();
+        // Stored values are kept...
+        assert_eq!(s.focus_min_minutes, 25);
+        assert!(!s.show_widget);
+        // ...and new ones start at their defaults.
+        assert!(s.hide_widget_in_fullscreen && s.detect_sites);
+        assert_eq!(s.distraction_nudge_minutes, 3);
+        assert_eq!(s.break_reminder_minutes, 90);
+        assert!(s.validate().is_ok());
+    }
+
+    #[test]
+    fn coaching_ranges() {
+        let ok = |f: fn(&mut Settings)| {
+            let mut s = Settings::default();
+            f(&mut s);
+            s.validate().is_ok()
+        };
+        assert!(ok(|s| s.distraction_nudge_minutes = 0));
+        assert!(ok(|s| s.break_reminder_minutes = 0));
+        assert!(ok(|s| s.daily_focus_goal_minutes = 0));
+        assert!(!ok(|s| s.break_reminder_minutes = 5));
+        assert!(!ok(|s| s.distraction_nudge_minutes = 61));
+        assert!(!ok(|s| s.daily_focus_goal_minutes = 721));
     }
 
     #[test]

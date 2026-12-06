@@ -145,6 +145,16 @@ pub fn apply_visibility(app: &AppHandle, visible: bool) {
     }
 }
 
+/// Step aside for a fullscreen app: the page fades the circle out (it reads
+/// `fullscreen` from the status) and here the window stops catching clicks, so
+/// the video's own controls underneath keep working. The window isn't hidden:
+/// showing it again could take focus from the app in front.
+pub fn set_concealed(app: &AppHandle, concealed: bool) {
+    if let Some(win) = app.get_webview_window(LABEL) {
+        let _ = win.set_ignore_cursor_events(concealed);
+    }
+}
+
 /// `12:34` under an hour, `1h 05m` above.
 fn fmt_secs(secs: i64) -> String {
     let secs = secs.max(0);

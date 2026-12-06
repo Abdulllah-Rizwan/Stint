@@ -11,6 +11,8 @@ const COMMANDS: &[&str] = &[
     "end_break",
     "widget_menu",
     "widget_drag",
+    "nudge_current",
+    "nudge_answer",
     "open_main",
     "get_settings",
     "save_settings",
