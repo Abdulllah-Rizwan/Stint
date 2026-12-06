@@ -1,6 +1,6 @@
 [package]
 name = "stint"
-version = "0.2.0"
+version = "0.3.0"
 description = "A lightweight, private, local-first productivity tracker"
 authors = ["Stint contributors"]
 license = "MIT"

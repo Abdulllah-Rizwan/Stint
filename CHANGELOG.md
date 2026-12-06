@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-06
+
 ### Added
 - **Automatic focus in the session widget.** While you work, the ring fills toward focus. Once you've done productive work for the minimum focus length, the widget turns blue and says FOCUS by itself, with no timer needed. After a long stretch without a break it turns amber and suggests one.
 - **Nudges.** After a few minutes (3 by default) on Entertainment or Social Media apps and sites, a small card asks whether it's work. **Thanks for the nudge** dismisses it, and it asks again a minute later if you're still there. **Yes, it's work** leaves that app or site alone for the rest of the day. The same card suggests breaks after long sessions (90 min by default), marks the end of a focus timer, and welcomes you back from a break. It never takes keyboard focus from the app you're using.
@@ -38,6 +40,7 @@ First public release.
 - Tray / menu bar icon, launch at login, and single-instance protection.
 - Installers for macOS (universal), Windows (NSIS and MSI), and Linux (AppImage and .deb), published with SHA-256 checksums and GitHub build-provenance attestations.
 
-[Unreleased]: https://github.com/Abdulllah-Rizwan/Stint/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/Abdulllah-Rizwan/Stint/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/Abdulllah-Rizwan/Stint/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/Abdulllah-Rizwan/Stint/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Abdulllah-Rizwan/Stint/releases/tag/v0.1.0
