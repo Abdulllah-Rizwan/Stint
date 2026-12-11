@@ -28,7 +28,7 @@ user-idle = "0.6"
 
 # Already in the dependency tree via Tauri; used only to ask the shell whether a fullscreen app is in front.
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_UI_Shell"] }
+windows-sys = { version = "0.101", features = ["Win32_UI_Shell"] }
 
 [profile.release]
 codegen-units = 1
